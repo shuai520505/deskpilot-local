@@ -1,0 +1,26 @@
+# Contributing
+
+Use Node.js 22 or newer and install from the lockfile with `npm ci`. Keep unrelated edits out of the change. New desktop operations should include a strict input schema, model instructions, mode checks, appropriate approval text, tests and integration documentation.
+
+## Local checks
+
+| Command                | Purpose                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| npm run format         | Format supported source and documentation files                                   |
+| npm run check          | Check formatting                                                                  |
+| npm run typecheck      | Compile the public SDK usage sample and its invalid-input checks                  |
+| npm test               | Run the Node tests, simulated task flows, provider fixtures and native self-check |
+| npm run test:package   | Pack, install and run the package outside the checkout                            |
+| npm run example:mcp    | Connect an independent MCP client to the offline demo                             |
+| npm run example:stream | Reconstruct a blinking cursor from incremental frames                             |
+
+For the browser flow, install Playwright in an isolated Python environment and run `python tools/ui_smoke.py --channel chrome` with Chrome installed. Alternatively install Playwright Chromium and omit the channel. The script removes model variables from the child process and injects a speech fixture. No microphone access is needed. To capture demo screenshots, append `--screenshots .local/screens`.
+
+## Platform checks
+
+- Follow [platform setup](docs/PLATFORMS.md) for the native helper. A passing build does not grant screen access.
+- Linux uses `/usr/bin/python3 tools/x11_smoke.py` with Xvfb, xauth, Openbox and the X11 dependencies. The script starts a temporary virtual display and controls a scratch Tk application inside it.
+- The Windows input fixture is restricted to GitHub-hosted Windows runners. It checks the foreground test window before sending pointer or keyboard events. Manual testing should use a disposable desktop.
+- macOS builds the Objective-C helper and verifies Unicode event construction and Retina coordinate conversion without posting events. Verify permissions manually on hardware.
+
+Do not commit screenshots of real desktops, private console links, environment files or credentials. Follow [SECURITY.md](SECURITY.md) for reporting sensitive problems.

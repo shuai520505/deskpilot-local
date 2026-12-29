@@ -1,26 +1,48 @@
 # DeskPilot Local
 
-[中文说明](#中文说明) · MIT · Node.js 22+
+[简体中文](README.zh-CN.md) · [Release](https://github.com/shuai520505/deskpilot-local/releases/latest) · [MCP & SDK](docs/INTEGRATION.md) · [Models](docs/MODELS.md) · [Safety](SECURITY.md)
 
-Control a Windows, macOS or Linux X11 desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host or use the built-in task loop. The offline demo runs without a network or API key.
+DeskPilot lets people and AI agents inspect a desktop, propose actions and check the results. Use a bilingual browser console, a command line, an MCP client, or the JavaScript SDK. Start with a simulated desktop that never touches your real applications.
 
-**v0.5.** Check [platform requirements](docs/PLATFORMS.md) with `node index.js doctor`. Open the [bilingual console](docs/CONSOLE.md) with `npm start` for live preview, voice input and task controls. Run `node index.js task demo "Type Hello"` or [connect a vision model](docs/MODELS.md). Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
+![DeskPilot showing a verified task in the simulated desktop](docs/console-en.png)
 
-## Quick start
+## Try it in two minutes
+
+Install Node.js 22 or later. From a terminal, run the following commands.
 
 ```sh
 git clone https://github.com/shuai520505/deskpilot-local.git
 cd deskpilot-local
 npm ci
-npm test
 npm start
 ```
 
-Open the full private URL printed in your terminal. For a one-shot CLI screenshot use `node index.js run demo screenshot` and open `frame.png`. Each CLI call starts fresh and refuses to overwrite a file. For a different filename use `node index.js run demo screenshot '{}' sample.png`.
+Open the **complete private link** printed in your terminal. Click **Type Hello, DeskPilot**. The assistant focuses the teal field, enters text and verifies the result. Press Esc to interrupt a task in the console. Ctrl+C in the terminal stops the server.
 
-## Connect an MCP client
+The offline lesson understands a small set of English and Chinese commands. It works without a model or API key. For general tasks, use an MCP host with vision or [configure a vision endpoint](docs/MODELS.md).
 
-Add this entry to a host that supports local stdio servers. Replace the path with your absolute path to index.js and restart the host. Use a vision-capable model and an image-aware host for screen interpretation.
+Prefer a packaged install? Download `deskpilot-local-1.0.0.tgz` from [GitHub Releases](https://github.com/shuai520505/deskpilot-local/releases/tag/v1.0.0). From the download directory run `npm install --global ./deskpilot-local-1.0.0.tgz`, then `deskpilot ui demo`. Release packages are distributed through GitHub.
+
+## Pick a mode
+
+| Mode    | Screen access                 | Mouse and keyboard                      |
+| ------- | ----------------------------- | --------------------------------------- |
+| demo    | Simulated 480 × 240 field     | Simulated input                         |
+| observe | Primary display with approval | Disabled                                |
+| control | Primary display with approval | Each operation needs local confirmation |
+
+Use `node index.js doctor` to check dependencies without capturing the screen. Read [platform setup](docs/PLATFORMS.md) for Windows, macOS or Linux X11. Native Wayland control and multiple displays are outside v1. Use an ordinary account and an unlocked desktop.
+
+```sh
+node index.js ui observe
+node index.js ui control
+```
+
+The console listens on 127.0.0.1 and locks its mode at launch. Run one command at a time. Do not expose its port or share its URL. Close private windows before granting access. A model may misread a screen or follow misleading instructions. Check each proposed action and verify the result.
+
+## Connect an LLM
+
+For an MCP client that supports local stdio servers, add the following entry with your own absolute path.
 
 ```json
 {
@@ -33,39 +55,48 @@ Add this entry to a host that supports local stdio servers. Replace the path wit
 }
 ```
 
-Try this prompt in the client.
+Restart the client and ask it to take a screenshot, click the teal field, type Hello, press Backspace and report the result. You should see `Hell`. The client supplies the model. The server exposes **screenshot**, **watch**, **click**, **move**, **scroll**, **press** and **type_text** in demo and control modes. Observe exposes only the first two.
 
-> Take a screenshot, click the center of the teal field, type Hello, press Backspace, then take another screenshot. Report the value in the tool response.
+The built-in planner accepts Chat Completions, Responses and Anthropic Messages request formats. It sends a fresh image for each decision, validates one operation and observes the result before continuing. The model needs vision support and must return JSON. Endpoint behavior and billing depend on your provider.
 
-Expect `Hell` and four dots. The demo has one field and keeps state for one server process. Tab toggles focus, Escape removes focus and Backspace deletes a character. Other keys have no effect in the demo. The field holds 500 UTF-16 units and shows up to 32 dots.
+## Live preview and voice
 
-| Mode           | Access                                                      |
-| -------------- | ----------------------------------------------------------- |
-| demo (default) | Simulated 480 × 240 field                                   |
-| observe        | Primary screen capture only                                 |
-| control        | Primary screen capture and input to the interactive desktop |
+- Watch a ten-second preview or enable **Live task preview** for up to 60 seconds. Local previews use full PNGs, changed rectangles and no-change notices. The selected rate is an upper bound.
+- Only the step observations go to the configured model. Capture pauses while a live input waits for approval. Stopping the share cancels the task.
+- Select Voice to dictate a command. Optional hands-free control recognizes final utterances for up to a minute. Say **stop** while listening. Speech recognition and spoken replies depend on browser support and may use external services.
+- [Console guide](docs/CONSOLE.md) · [Frame protocol](docs/FRAMES.md) · [Permission model](SECURITY.md)
 
-Change the final argument in the host configuration to select a mode. Restart after changes. Live modes require an unlocked graphical session and the platform-specific dependencies. Each call starts a helper process with a 60-second timeout. The local approval dialog defaults to No. Keep the target window focused and release modifier keys. If your MCP host steals focus, deny the request. Stop the server from the host or use Ctrl+C in a terminal.
+## Command line and SDK
 
-| MCP tool / CLI action | JSON input          | Result                                                                  |
-| --------------------- | ------------------- | ----------------------------------------------------------------------- |
-| screenshot            | `{}`                | Dimensions and PNG, saved to disk only by the CLI                       |
-| click                 | `{"x":240,"y":120}` | Left click in primary screen physical pixels from top left              |
-| type_text             | `{"text":"你好"}`   | Single line Unicode text, 1–500 UTF-16 units                            |
-| press                 | `{"key":"Tab"}`     | Enter, Tab, Escape, Backspace or an arrow named Left, Right, Up or Down |
+```sh
+node index.js task demo "Type Hello"
+node index.js run demo screenshot
+node index.js frames demo '{"frames":4,"fps":2}'
+node index.js serve demo
+```
 
-## Privacy and limitations
+Each CLI invocation creates a fresh session. Screenshot creates `frame.png` and refuses to overwrite a file. Frames emits NDJSON with image data. Serve waits for an MCP client on stdin. For a global install, substitute `deskpilot` for `node index.js`.
 
-Use a disposable desktop for first tests. A screenshot can expose all visible data to the host and its model provider. Typed text can appear in local process arguments or host logs. Close private apps and never enter credentials. Screen content can contain malicious instructions. Treat it as untrusted. Review every action, especially Enter and clicks. Focus checks cannot prevent all races or changes underneath the pointer. Input can affect other monitors via the focused window. A sent event does not prove an application accepted it. Inspect a fresh screenshot before retrying. Do not run elevated.
+```js
+import { desktop } from 'deskpilot-local'
 
-## 中文说明
+const run = desktop('demo')
+await run('click', { x: 240, y: 120 })
+await run('type_text', { text: 'Hello' })
+console.log((await run('screenshot')).value)
+```
 
-这是供人和模型共用的本地桌面工具。安装 Node.js 22 或更高版本，按上方 Quick start 下载并运行。命令行可直接截图，连续操作请用上方 MCP 配置，把路径改为本机的 index.js 绝对路径。模型由客户端提供。
+Read the [typed SDK and tool reference](docs/INTEGRATION.md). Run [an MCP client](examples/mcp.js) with `npm run example:mcp` or [a frame decoder](examples/stream.js) with `npm run example:stream` from a source checkout.
 
-执行 `npm start` 后打开终端中的完整私密链接，体验[中英文控制台、语音和停止功能](docs/CONSOLE.md)。运行 `node index.js task demo "输入 你好"` 体验离线任务，也可[配置视觉模型](docs/MODELS.md)。连接 MCP 后，可在 demo 模式向模型发送下面这句话。
+## Development
 
-> 请截图，点击青绿色边框的输入框中心，输入“你好世界”，按一次 Backspace，再截图并报告工具返回的 value。
+```sh
+npm run check
+npm run typecheck
+npm test
+npm run test:package
+```
 
-预期看到三个圆点，返回值为“你好世”。确认接入成功后，把配置最后一个参数改为 observe（只读截图）或 control（截图和输入），重启客户端。真实桌面支持 Windows、macOS 和 Linux X11 的主屏，每次操作都需要本机确认。也可在 PowerShell 7 中运行 `node index.js run observe screenshot '{}' desktop.png`。
+The [test workflow](https://github.com/shuai520505/deskpilot-local/actions/workflows/test.yml) includes a virtual X11 application, a Windows text box, macOS helper self-tests and a clean browser with simulated speech. Provider tests use fixtures. See [contributing](CONTRIBUTING.md) and [release notes](CHANGELOG.md).
 
-建议在测试账号中试用。截图可能发送给模型服务商，输入内容可能出现在进程参数和日志中。请关闭敏感窗口，不要输入密码。屏幕上的指令可能误导模型，确认前请核对窗口与坐标。窗口焦点变化时可能操作错误对象。拒绝弹窗可取消当次操作，停止 MCP 服务可结束会话。使用 `node index.js frames demo` 或 MCP 的 watch 工具体验连续采集和增量传输。真实屏幕每次最多共享 60 秒，可随时点击停止共享。
+Released under [MIT](LICENSE). DeskPilot is an independent project with no affiliation with an AI provider.
