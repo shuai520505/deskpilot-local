@@ -102,6 +102,7 @@
             </div>
             <div id="display">
               <canvas id="screen" width="480" height="240" data-label="screen"></canvas>
+              <canvas id="target" width="480" height="240" aria-hidden="true"></canvas>
               <div id="cover">
                 <svg><use href="#shield" /></svg>
                 <p id="cover-copy"></p>
@@ -163,6 +164,10 @@
               </h2>
             </div>
             <dl>
+              <div id="live-option">
+                <dt><label for="realtime" data-i="realtime"></label></dt>
+                <dd><input id="realtime" type="checkbox" role="switch" /></dd>
+              </div>
               <div>
                 <dt data-i="model"></dt>
                 <dd id="model-name"></dd>

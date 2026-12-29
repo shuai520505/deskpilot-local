@@ -67,6 +67,15 @@ export function desktop(
   const demo = mode === 'demo' ? simulated() : null
   let busy = false
 
+  async function acquire(options, signal, blink = false, recipient = destination) {
+    const spec = streamOptions.parse(options)
+    signal?.throwIfAborted()
+    const start = performance.now()
+    if (demo)
+      return { read: () => demo.capture(blink && (performance.now() - start) % 1000 < 500), signal }
+    return share(spec, signal, recipient)
+  }
+
   async function* frames(options = {}, signal, once = false) {
     const spec = streamOptions.parse(options)
     signal?.throwIfAborted()
@@ -74,10 +83,7 @@ export function desktop(
     busy = true
     let grant
     try {
-      const start = performance.now()
-      grant = demo
-        ? { read: () => demo.capture(!once && (performance.now() - start) % 1000 < 500), signal }
-        : await share(spec, signal, destination)
+      grant = await acquire(spec, signal, !once)
       grant.signal?.throwIfAborted()
       if (once) {
         const frame = await grant.read()
@@ -102,12 +108,26 @@ export function desktop(
       for await (const shot of frames({ frames: 1, fps: 1 }, signal, true)) return shot
       throw Error('No frame available')
     }
-    if (mode === 'observe') throw Error('Read only')
-    if (demo) return demo.input(action, validated)
     if (busy) throw Error('A request is already pending')
     busy = true
     try {
-      return { mode, ...(await input(action, validated, signal)) }
+      return await send(action, validated, signal)
+    } finally {
+      busy = false
+    }
+  }
+  async function send(action, args, signal) {
+    signal?.throwIfAborted()
+    if (mode === 'observe') throw Error('Read only')
+    if (demo) return demo.input(action, args)
+    return { mode, ...(await input(action, args, signal)) }
+  }
+  run.live = async (provider, options, emit, signal) => {
+    if (busy) throw Error('A request is already pending')
+    busy = true
+    try {
+      const { liveTask } = await import('./src/live.js')
+      await liveTask({ mode, acquire, send, provider, options, emit, signal })
     } finally {
       busy = false
     }

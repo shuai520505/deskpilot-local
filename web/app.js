@@ -22,6 +22,7 @@ const labels = {
   destination: ['任务发送至', 'Task destination'],
   limit: ['步数上限', 'Step limit'],
   rate: ['预览帧率 (fps)', 'Preview rate (fps)'],
+  realtime: ['任务中连续预览 · 60 秒', 'Live task preview · 60 s'],
   close: ['关闭', 'Close'],
   auto: ['直接运行识别出的指令，最多 60 秒', 'Run recognized commands for up to 60 seconds'],
   online: ['本机已连接', 'Connected locally'],
@@ -213,7 +214,7 @@ function canTask() {
 }
 function controls() {
   const busy = Boolean(job)
-  for (const id of ['snapshot', 'watch', 'rate', 'reset', 'limit', 'clear', 'language'])
+  for (const id of ['snapshot', 'watch', 'rate', 'reset', 'limit', 'clear', 'language', 'realtime'])
     $(id).disabled = busy || !info
   $('run').disabled = busy || !canTask()
   $('task').disabled = busy || !canTask()
@@ -260,6 +261,7 @@ function translate() {
   $('version').textContent = 'v' + info.version
   $('task').placeholder = t(demo ? 'goalDemo' : 'goalLive')
   $('reset').hidden = !demo
+  $('live-option').hidden = !canTask()
   $('intro').textContent = t(info.provider ? 'introLive' : demo ? 'intro' : 'noModel')
   $('examples').replaceChildren()
   if (demo) {
@@ -370,6 +372,30 @@ function clearActivity() {
   $('clear').hidden = true
   $('counter').textContent = ''
 }
+let targetTimer
+function target(event) {
+  const overlay = $('target')
+  clearTimeout(targetTimer)
+  overlay.width = canvas.width
+  overlay.height = canvas.height
+  if (event?.x === undefined) return
+  const c = overlay.getContext('2d')
+  const radius = Math.max(9, canvas.width / 60)
+  c.beginPath()
+  c.arc(event.x, event.y, radius, 0, 2 * Math.PI)
+  c.fillStyle = 'rgba(255,103,47,0.22)'
+  c.fill()
+  c.lineWidth = radius / 3
+  c.strokeStyle = 'white'
+  c.stroke()
+  c.lineWidth = radius / 5
+  c.strokeStyle = '#ca4617'
+  c.stroke()
+  c.beginPath()
+  c.arc(event.x, event.y, radius / 4, 0, Math.PI * 2)
+  c.fillStyle = '#ca4617'
+  c.fill()
+}
 function log(text, meta = '') {
   const list = $('log')
   $('starter').hidden = true
@@ -412,6 +438,7 @@ async function operate(path, params = {}, consume) {
   } catch (e) {
     if (!active.cancelled) warn(e.message)
   } finally {
+    target()
     if (active.cancelled) {
       await active.pending
       result(t('stopped'), true)
@@ -427,8 +454,22 @@ function beginTask(task) {
   clearActivity()
   log(task)
   const limit = Number($('limit').value)
-  return operate('task', { task, limit }, async (event) => {
+  const live = $('realtime').checked
+  const options = live ? { task, limit, fps: Number($('rate').value) } : { task, limit }
+  sequence = -1
+  return operate(live ? 'live' : 'task', options, async (event) => {
     const { type, step, shot, action } = event
+    if (type === 'sample') {
+      await display(event.frame, job.controller.signal)
+      $('capture-state').classList.add('live')
+      $('capture-state').textContent = t('watching')
+      return
+    }
+    if (type === 'analysis') {
+      lastShot = event.state
+      status()
+      $('capture-state').textContent = t('thinking')
+    }
     $('counter').textContent = step + ' / ' + limit
     if (type === 'observing') log(t(type), String(step).padStart(2, '0'))
     if (type === 'frame') {
@@ -436,6 +477,7 @@ function beginTask(task) {
       $('capture-state').textContent = t('thinking')
     }
     if (type === 'proposal') {
+      target(event)
       const detail =
         event.x != null
           ? '(' + event.x + ', ' + event.y + ')'
@@ -444,7 +486,10 @@ function beginTask(task) {
             : (event.key ?? event.ms + ' ms')
       log(t(action) + ' ' + detail)
     }
-    if (type === 'applied') log(t(type) + ' · ' + t(action))
+    if (type === 'applied') {
+      targetTimer = setTimeout(() => target(), 480)
+      log(t(type) + ' · ' + t(action))
+    }
     if (['done', 'ask', 'limit'].includes(type)) {
       const text = type === 'limit' ? t('limitReached') : event.message
       result(text, type !== 'done')
@@ -490,6 +535,7 @@ window.addEventListener('pagehide', () => {
 translate()
 try {
   info = await (await request('info')).json()
+  $('realtime').checked = info.mode === 'demo'
   translate()
   if (info.mode === 'demo') await operate('snapshot')
 } catch (e) {

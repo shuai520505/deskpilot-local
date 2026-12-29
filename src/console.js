@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { z } from 'zod'
 import { desktop, tools } from '../desktop.js'
 import { taskEvents, taskOptions } from './agent.js'
+import { liveOptions } from './live.js'
 import { streamOptions } from './frames.js'
 
 const require = createRequire(import.meta.url)
@@ -41,6 +42,7 @@ const schemas = new Map([
   ['/api/click', tools.click[1]],
   ['/api/frames', streamOptions],
   ['/api/task', taskOptions],
+  ['/api/live', liveOptions],
 ])
 
 function reply(response, status, value) {
@@ -119,17 +121,19 @@ export async function startConsole({
     const job = new AbortController()
     active = job
     res.once('close', () => job.abort())
-    const emit = async (event) => {
-      job.signal.throwIfAborted()
-      if (!res.write(JSON.stringify(event) + '\n')) await once(res, 'drain', { signal: job.signal })
+    const emit = async (event, signal = job.signal) => {
+      signal.throwIfAborted()
+      if (!res.write(JSON.stringify(event) + '\n')) await once(res, 'drain', { signal })
     }
     try {
-      if (path === '/api/frames' || path === '/api/task') {
+      if (path === '/api/frames' || path === '/api/task' || path === '/api/live') {
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' })
         res.flushHeaders()
         if (path === '/api/frames') {
           for await (const frame of preview.frames(input, job.signal))
             await emit({ type: 'sample', frame })
+        } else if (path === '/api/live') {
+          await (agent ?? preview).live(provider, input, emit, job.signal)
         } else {
           for await (const event of taskEvents(agent ?? preview, provider, input, job.signal))
             await emit(event)
