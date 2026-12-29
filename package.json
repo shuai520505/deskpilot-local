@@ -2,11 +2,31 @@
   "name": "deskpilot-local",
   "version": "1.0.0-rc.1",
   "private": true,
+  "exports": "./src/api.js",
+  "files": [
+    "desktop.js",
+    "index.js",
+    "src/",
+    "native/*.cs",
+    "native/*.py",
+    "native/*.m",
+    "web/",
+    "docs/",
+    "examples/",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "test:package": "node tools/package-smoke.js",
+    "example:mcp": "node examples/mcp.js",
+    "example:stream": "node examples/stream.js",
     "start": "node index.js ui",
     "test": "node --test",
     "format": "prettier --write .",

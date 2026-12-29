@@ -10,6 +10,14 @@ static class WindowsFixture {
     static Form form;
     static TextBox editor;
     static bool clicked;
+    static async Task ExpectText(string expected) {
+        for(int i=0; i<40; i++) {
+            await Task.Delay(50);
+            if(editor.Text==expected) return;
+        }
+        var units=Array.ConvertAll(editor.Text.ToCharArray(),ch=>((int)ch).ToString("X4"));
+        throw new Exception("Unexpected fixture text, UTF-16 code units: "+String.Join(",",units));
+    }
 
     static void AssertTarget(Point point) {
         if(Native.GetForegroundWindow()!=form.Handle ||
@@ -33,13 +41,12 @@ static class WindowsFixture {
             await Task.Delay(250);
             if(!clicked || !editor.Focused) throw new Exception("No TextBox click received");
             AssertTarget(point);
-            Native.Type("A\u4e2dB",0);
-            await Task.Delay(250);
-            if(editor.Text!="A\u4e2dB") throw new Exception("Unicode input did not match");
+            // Keep the application's message pump independent of the sender.
+            await Task.Run(()=>Native.Type("A\u4e2dB",0));
+            await ExpectText("A\u4e2dB");
             AssertTarget(point);
-            Native.Type(" ",8);
-            await Task.Delay(250);
-            if(editor.Text!="A\u4e2d") throw new Exception("Backspace did not match");
+            await Task.Run(()=>Native.Type(" ",8));
+            await ExpectText("A\u4e2d");
             Console.WriteLine("verified");
             Environment.ExitCode=0;
         } catch(Exception ex) {

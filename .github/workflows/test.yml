@@ -24,6 +24,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-tk xdotool x11-xserver-utils xvfb xauth openbox libpipewire-0.3-0t64 libegl1 libgbm1 libwayland-client0
       - run: npm test
+      - if: runner.os == 'Linux'
+        run: npm run test:package
       - if: runner.os == 'Windows'
         run: node tools/windows-smoke.js
       - if: runner.os == 'Linux'
