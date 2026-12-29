@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { setTimeout as delay } from 'node:timers/promises'
 import { taskEvents, taskOptions } from './agent.js'
 import { encodeFrames } from './frames.js'
+import { interruptible } from './cancellation.js'
 
 export const liveOptions = taskOptions.extend({ fps: z.number().int().min(1).max(20).default(5) })
 
@@ -45,6 +46,7 @@ export async function liveTask({ mode, acquire, send, provider, options, emit, s
     (provider?.origin ?? 'the offline demo')
   const grant = await acquire(spec, parent, false, destination)
   const stop = AbortSignal.any([parent, grant.signal ?? parent, AbortSignal.timeout(60000)])
+  const publish = (event) => interruptible(stop, () => emit(event, stop))
   let requested,
     paused = false,
     requestForFrame,
@@ -93,7 +95,7 @@ export async function liveTask({ mode, acquire, send, provider, options, emit, s
   }
   async function preview() {
     for await (const frame of encodeFrames(read, spec, stop)) {
-      await emit({ type: 'sample', frame }, stop)
+      await publish({ type: 'sample', frame })
       stop.throwIfAborted()
       if (requestForFrame && requestForFrame === requested) {
         const data = frame.kind === 'full' ? frame.data : (await image.png()).toString('base64')
@@ -115,8 +117,8 @@ export async function liveTask({ mode, acquire, send, provider, options, emit, s
     for await (const event of taskEvents(run, provider, { task, limit }, stop)) {
       if (event.type === 'frame') {
         const { data, ...state } = event.shot
-        await emit({ type: 'analysis', step: event.step, state }, stop)
-      } else await emit(event, stop)
+        await publish({ type: 'analysis', step: event.step, state })
+      } else await publish(event)
     }
   }
   const jobs = [plan(), preview()]

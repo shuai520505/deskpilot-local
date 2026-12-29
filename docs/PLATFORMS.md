@@ -32,4 +32,4 @@ Other Debian versions may name the PipeWire runtime libpipewire-0.3-0. Native Wa
 4. Deny a second input and verify the text does not change. Confirm a changed target leads to cancellation or withhold approval.
 5. Stop the service and discard the scratch document.
 
-These tests must use a desktop you control. The automated Linux test creates an isolated Xvfb display for its own fixture. CI compilation and self-tests alone cannot establish OS-level capture and input permissions on an individual machine.
+These tests must use a desktop you control. The automated Linux test creates an isolated Xvfb display for its own fixture. The hosted Windows test exercises image capture and input against its own temporary WinForms text box. The macOS test builds the helper and runs its self-check. CI alone cannot establish OS-level capture and input permissions on an individual machine.

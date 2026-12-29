@@ -31,7 +31,8 @@
     "test": "node --test",
     "format": "prettier --write .",
     "check": "prettier --check .",
-    "ui": "node index.js ui"
+    "ui": "node index.js ui",
+    "typecheck": "tsc --strict --noEmit --module NodeNext --target ES2023 tools/sdk-types.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "6.0.0",
@@ -45,7 +46,8 @@
     "node-screenshots": "0.2.10"
   },
   "devDependencies": {
-    "prettier": "3.10.3"
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
   },
   "bin": {
     "deskpilot": "./index.js"
@@ -54,5 +56,6 @@
     "type": "git",
     "url": "git+https://github.com/shuai520505/deskpilot-local.git"
   },
-  "description": "Supervised desktop control for people and AI agents over MCP and CLI"
+  "description": "Supervised desktop control for people and AI agents over MCP and CLI",
+  "types": "./src/api.d.ts"
 }

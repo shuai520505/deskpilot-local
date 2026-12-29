@@ -4,6 +4,11 @@ const $ = (id) => document.getElementById(id)
 const canvas = $('screen')
 const ctx = canvas.getContext('2d')
 const labels = {
+  dismiss: ['清除预览', 'Clear preview'],
+  focusDemo: [
+    '点击输入框或按 Enter 聚焦模拟输入框',
+    'Click the field or press Enter to focus the demo field',
+  ],
   stop: ['停止', 'Stop'],
   guide: ['使用指南', 'Quick guide'],
   screen: ['桌面预览', 'Desktop'],
@@ -260,7 +265,13 @@ function translate() {
   $('destination').textContent = info.provider?.origin ?? t('local')
   $('version').textContent = 'v' + info.version
   $('task').placeholder = t(demo ? 'goalDemo' : 'goalLive')
-  $('reset').hidden = !demo
+  $('reset').title = t(demo ? 'reset' : 'dismiss')
+  $('reset').setAttribute('aria-label', $('reset').title)
+  if (demo) {
+    canvas.tabIndex = 0
+    canvas.setAttribute('role', 'button')
+    canvas.setAttribute('aria-label', t('focusDemo'))
+  }
   $('live-option').hidden = !canTask()
   $('intro').textContent = t(info.provider ? 'introLive' : demo ? 'intro' : 'noModel')
   $('examples').replaceChildren()
@@ -506,7 +517,14 @@ $('snapshot').onclick = () => operate('snapshot')
 $('reset').onclick = () => {
   clearActivity()
   $('task').value = ''
-  operate('reset')
+  warn()
+  target()
+  if (info.mode === 'demo') return operate('reset')
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  lastShot = undefined
+  sequence = -1
+  $('cover').hidden = false
+  status()
 }
 $('watch').onclick = () => {
   const fps = Number($('rate').value)
@@ -516,6 +534,12 @@ $('watch').onclick = () => {
     $('capture-state').classList.add('live')
     $('capture-state').textContent = t('watching') + ' · ' + (frame.seq + 1) + '/' + fps * 10
   })
+}
+canvas.onkeydown = (event) => {
+  if (!job && info?.mode === 'demo' && ['Enter', ' '].includes(event.key)) {
+    event.preventDefault()
+    operate('click', { x: 240, y: 120 })
+  }
 }
 canvas.onclick = (event) => {
   if (job || info?.mode !== 'demo') return

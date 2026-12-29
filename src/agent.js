@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { tools } from '../desktop.js'
+import { interruptible } from './cancellation.js'
 
 const sentence = z
   .string()
@@ -80,7 +81,9 @@ export async function* taskEvents(run, provider, options, signal) {
     yield { type: 'frame', step, shot }
     stop.throwIfAborted()
     const context = { task, limit, step, history, shot }
-    const raw = provider ? await provider.plan(context, stop) : lesson(context)
+    const raw = provider
+      ? await interruptible(stop, () => provider.plan(context, stop))
+      : lesson(context)
     stop.throwIfAborted()
     const decision = validateDecision(raw, shot)
     const { action, ...args } = decision

@@ -154,3 +154,25 @@ test('a distant animation leaves the target valid while a small change at the ce
   for (let y = 27; y <= 33; y++) changed.data.fill(255, 4 * (y * 60 + 29), 4 * (y * 60 + 32))
   assert.equal(changedTarget(image, changed, target), true)
 })
+test(
+  'a provider or preview client ignoring cancellation does not hold the session open',
+  { timeout: 6000 },
+  async () => {
+    for (const stalled of ['provider', 'preview']) {
+      const run = desktop()
+      const stop = new AbortController()
+      const hang = () => {
+        stop.abort()
+        return new Promise(() => {})
+      }
+      const provider = { origin: 'demo', plan: hang }
+      const emit = (event) => {
+        if (stalled === 'preview' && event.type === 'sample') return hang()
+      }
+      await assert.rejects(run.live(provider, { task: 'Type test' }, emit, stop.signal), {
+        name: 'AbortError',
+      })
+      assert.equal((await run('screenshot')).value, '')
+    }
+  },
+)

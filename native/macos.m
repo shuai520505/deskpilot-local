@@ -66,17 +66,26 @@ static void post(CGEventRef event) {
     CFRelease(event);
 }
 
-static void keyEvent(CGKeyCode code,NSString *text) {
-    for (int down=1; down>=0; --down) {
-        CGEventRef event = CGEventCreateKeyboardEvent(NULL,code,down);
-        if (!event) fail(@"Could not create key event");
-        if (text) {
-            UniChar units[32];
-            [text getCharacters:units range:NSMakeRange(0,text.length)];
-            CGEventKeyboardSetUnicodeString(event,text.length,units);
-        }
-        post(event);
+static CGEventRef makeKey(CGKeyCode code, NSString *text, bool down) {
+    CGEventRef event = CGEventCreateKeyboardEvent(NULL,code,down);
+    if (!event) fail(@"Could not create key event");
+    if (text) {
+        UniChar units[32];
+        if(text.length>32) fail(@"Unsupported character sequence");
+        [text getCharacters:units range:NSMakeRange(0,text.length)];
+        CGEventKeyboardSetUnicodeString(event,text.length,units);
     }
+    return event;
+}
+
+static void keyEvent(CGKeyCode code,NSString *text) {
+    post(makeKey(code,text,true));
+    post(makeKey(code,text,false));
+}
+
+static CGPoint position(CGRect bounds, CGSize pixels, int x, int y) {
+    return CGPointMake(bounds.origin.x+x*bounds.size.width/pixels.width,
+                       bounds.origin.y+y*bounds.size.height/pixels.height);
 }
 
 static CGSize pixels(CGDirectDisplayID display) {
@@ -130,8 +139,7 @@ static void input(NSDictionary *req, NSRunningApplication *target) {
     if (flags & (kCGEventFlagMaskShift|kCGEventFlagMaskControl|kCGEventFlagMaskCommand|kCGEventFlagMaskAlternate))
         fail(@"Release modifier keys");
     if (pointer) {
-        CGPoint pt=CGPointMake(bounds.origin.x+x*bounds.size.width/size.width,
-                               bounds.origin.y+y*bounds.size.height/size.height);
+        CGPoint pt=position(bounds,size,x,y);
         post(CGEventCreateMouseEvent(NULL,kCGEventMouseMoved,pt,kCGMouseButtonLeft));
         if (scroll) {
             CGEventRef wheel=CGEventCreateScrollWheelEvent(NULL,kCGScrollEventUnitLine,1,-amount);
@@ -173,7 +181,15 @@ static void input(NSDictionary *req, NSRunningApplication *target) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if(argc==2 && !strcmp(argv[1],"--check")) {
-            reply(@{@"platform":@"darwin"});
+            CGEventRef event=makeKey(0,@"\u4e2d",true);
+            UniChar units[2]={0};
+            UniCharCount length=0;
+            CGEventKeyboardGetUnicodeString(event,2,&length,units);
+            CFRelease(event);
+            CGPoint p=position(CGRectMake(0,0,1440,900),CGSizeMake(2880,1800),322,224);
+            if(length!=1 || units[0]!=0x4e2d || p.x!=161 || p.y!=112)
+                fail(@"Core Graphics self-test failed");
+            reply(@{@"platform":@"darwin",@"scan":@(units[0]),@"scale":@2});
             return 0;
         }
         NSData *line=[[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile];

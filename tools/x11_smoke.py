@@ -94,6 +94,8 @@ def check():
         ]:
             assert cli("run", "control", action, json.dumps(data))[0]["sent"]
         wait_for(lambda: Path("state").exists() and Path("state").read_text() == "DeskPilot4")
+        assert cli("run", "control", "type_text", json.dumps({"text":"你好"}))[0]["sent"]
+        wait_for(lambda: Path("state").read_text() == "DeskPilot4你好")
         print("Native pointer, keyboard and application state verified", flush=True)
         assert cli("run","control","scroll",'{"x":225,"y":200,"amount":1}')[0]["sent"]
         frames = cli("frames","observe",'{"frames":3,"fps":3}')

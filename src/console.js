@@ -64,7 +64,7 @@ async function body(req, schema) {
 export async function startConsole({
   mode = 'demo',
   provider = null,
-  version,
+  version = require('../package.json').version,
   port = 0,
   signal,
 } = {}) {
