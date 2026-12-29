@@ -2,9 +2,9 @@
 
 [中文说明](#中文说明) · MIT · Node.js 22+
 
-Control a Windows desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host. No model API key, network listener or cloud account is required by this server.
+Control a Windows desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host or use the built-in task loop. The offline demo runs without a network or API key.
 
-**v0.2.** Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
+**v0.3.** Run `node index.js task demo "Type Hello"` or [connect a vision model](docs/MODELS.md). Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
 
 ## Quick start
 
@@ -62,7 +62,7 @@ Use a disposable desktop for first tests. A screenshot can expose all visible da
 
 这是供人和模型共用的本地桌面工具。安装 Node.js 22 或更高版本，按上方 Quick start 下载并运行。命令行可直接截图，连续操作请用上方 MCP 配置，把路径改为本机的 index.js 绝对路径。模型由客户端提供。
 
-先在 demo 模式向模型发送下面这句话。
+运行 `node index.js task demo "输入 你好"` 体验离线任务，也可[配置视觉模型](docs/MODELS.md)。连接 MCP 后，可在 demo 模式向模型发送下面这句话。
 
 > 请截图，点击青绿色边框的输入框中心，输入“你好世界”，按一次 Backspace，再截图并报告工具返回的 value。
 

@@ -28,6 +28,19 @@ async function print(value) {
 }
 
 async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
+  if (command === 'task') {
+    const { providerFromEnv } = await import('./src/provider.js')
+    const { taskEvents } = await import('./src/agent.js')
+    const provider = providerFromEnv()
+    const run = desktop(mode, { destination: provider?.origin ?? 'the local demo' })
+    const options = { task: action, limit: raw === undefined ? undefined : Number(raw) }
+    for await (const event of taskEvents(run, provider, options, stop.signal)) {
+      if (event.type === 'frame') continue
+      await print(event)
+      if (event.type === 'limit' || event.type === 'ask') process.exitCode = 2
+    }
+    return
+  }
   const run = desktop(mode, {
     destination: command === 'serve' ? 'the MCP client and its model' : 'the local CLI',
   })
@@ -54,6 +67,7 @@ async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
       'deskpilot serve [MODE]',
       'deskpilot run MODE ACTION [JSON] [new.png]',
       'deskpilot frames MODE [JSON]   Emit lossless NDJSON frames',
+      'deskpilot task MODE "GOAL" [LIMIT]   Try task demo "Type Hello"',
       'Modes: demo (default), observe, control',
       'Actions: ' + Object.keys(tools).join(', '),
     ].join('\n'),
