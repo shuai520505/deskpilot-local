@@ -1,0 +1,20 @@
+# Release goals
+
+This project builds a supervised, model-independent desktop assistant. Each milestone should have executable acceptance tests and a usable entry point. Version numbers describe delivered interfaces, not parity with a commercial product.
+
+| Version | Acceptance criteria                                                                                                                                                                                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | CLI, MCP stdio, interactive Windows permission and a simulated field.                                                                                                                                                       |
+| 0.2     | One time-limited consent for continuous observation. Stream lossless keyframes, patches and unchanged notices. Reconstruct and compare pixels. Cancel and release capture on disconnect.                                    |
+| 0.3     | A vision model sees the current screen, proposes one validated action at a time, re-observes, then reports completion or stops at a limit. Provide an offline example, a configurable endpoint and a mock integration test. |
+| 0.4     | A local console shows frames and progress, supports keyboard, speech input and optional spoken responses. A visible stop control and Escape cancel pending work. No microphone on startup.                                  |
+| 0.5     | Native confirmation and input for Windows, macOS and Linux X11. Test on all three CI runners and exercise real applications on a disposable virtual display.                                                                |
+| 1.0     | Integrate the assistant, streaming, native tools and voice. Document and test installation, recovery, permissions, upgrade and developer APIs. Publish the verified source on GitHub with release notes.                    |
+
+## Boundaries
+
+- Default to the in-memory demo. Choose a live mode explicitly at startup.
+- Observation is time and frame limited. Every live input needs separate local confirmation.
+- Keep the MCP server on stdio. The optional human interface listens on loopback only.
+- A model cannot set its own provider, change access mode, launch a shell tool or extend its step budget.
+- Exercise real input in disposable environments. Never report simulated checks as physical desktop tests.

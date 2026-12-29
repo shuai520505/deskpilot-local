@@ -1,1 +1,35 @@
-{"name":"deskpilot-local","version":"0.1.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node index.js","test":"node --test"},"dependencies":{"@modelcontextprotocol/sdk":"^1.32.3","pngjs":"^7.0.0","zod":"^4.6.7"},"license":"MIT"}
+{
+  "name": "deskpilot-local",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test",
+    "format": "prettier --write .",
+    "check": "prettier --check ."
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "pngjs": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "license": "MIT",
+  "optionalDependencies": {
+    "node-screenshots": "0.2.10"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  },
+  "bin": {
+    "deskpilot": "./index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shuai520505/deskpilot-local.git"
+  },
+  "description": "Supervised desktop control for people and AI agents over MCP and CLI"
+}

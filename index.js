@@ -1,30 +1,77 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { writeFile } from 'node:fs/promises'
+#!/usr/bin/env node
+import { writeFile, readFile } from 'node:fs/promises'
+import { once } from 'node:events'
 import { desktop, tools } from './desktop.js'
+import { ZodError } from 'zod'
 
-const [command,mode='demo',action,raw='{}',file='frame.png'] = process.argv.slice(2)
-const run = desktop(mode)
-if (command === 'serve') {
-  const server = new McpServer({name:'deskpilot-local',version:'0.1.0'})
-  for (const [name,[description,inputSchema]] of Object.entries(tools)) {
-    if (mode === 'observe' && name !== 'screenshot') continue
-    server.registerTool(name,{description:mode+' | '+description,inputSchema},async args=>{
-      const {data,...state} = await run(name,args)
-      const content = [{type:'text',text:JSON.stringify(state)}]
-      if (data) content.push({type:'image',mimeType:'image/png',data})
-      return {content}
-    })
+const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
+const stop = new AbortController()
+process.once('SIGINT', () => stop.abort())
+process.once('SIGTERM', () => stop.abort())
+process.stdout.on('error', (e) => {
+  if (e.code === 'EPIPE') stop.abort()
+  else throw e
+})
+
+function parse(raw = '{}') {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw Error('Expected a JSON object. Check shell quoting.')
   }
-  await server.connect(new StdioServerTransport())
-} else if (command === 'run') {
-  const {data,...state} = await run(action,JSON.parse(raw))
-  if (data) {
-    await writeFile(file,Buffer.from(data,'base64'),{flag:'wx'})
-    state.file = file
+}
+
+async function print(value) {
+  stop.signal.throwIfAborted()
+  if (!process.stdout.write(JSON.stringify(value) + '\n'))
+    await once(process.stdout, 'drain', { signal: stop.signal })
+}
+
+async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
+  const run = desktop(mode, {
+    destination: command === 'serve' ? 'the MCP client and its model' : 'the local CLI',
+  })
+  if (command === 'serve') {
+    const { serve } = await import('./src/mcp.js')
+    return serve(run, version, stop.signal)
   }
-  console.log(JSON.stringify(state))
-} else {
-  console.log('node index.js serve [demo|observe|control]\nnode index.js run MODE ACTION [JSON] [new.png]\nActions: '+Object.keys(tools).join(', '))
-  if (command) process.exitCode = 1
+  if (command === 'frames') {
+    for await (const frame of run.frames(parse(action), stop.signal)) await print(frame)
+    return
+  }
+  if (command === 'run') {
+    const { data, ...state } = await run(action, parse(raw), stop.signal)
+    if (data) {
+      await writeFile(file, Buffer.from(data, 'base64'), { flag: 'wx', mode: 0o600 })
+      state.file = file
+    }
+    return print(state)
+  }
+  if (command === '--version') return console.log(version)
+  console.log(
+    [
+      'DeskPilot Local ' + version,
+      'deskpilot serve [MODE]',
+      'deskpilot run MODE ACTION [JSON] [new.png]',
+      'deskpilot frames MODE [JSON]   Emit lossless NDJSON frames',
+      'Modes: demo (default), observe, control',
+      'Actions: ' + Object.keys(tools).join(', '),
+    ].join('\n'),
+  )
+  if (command && command !== '--help' && command !== '-h') process.exitCode = 1
+}
+
+try {
+  await main(process.argv.slice(2))
+} catch (e) {
+  if (stop.signal.aborted) process.exitCode = 130
+  else {
+    console.error(
+      'DeskPilot:',
+      e instanceof ZodError
+        ? e.issues.map((i) => i.path.join('.') + ' ' + i.message).join(', ')
+        : e.message,
+    )
+    process.exitCode = 1
+  }
 }

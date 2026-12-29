@@ -3,3 +3,8 @@ node_modules/
 *.png
 .env*
 coverage/
+.local/
+*.tgz
+*.ndjson
+__pycache__/
+*.pyc

@@ -4,7 +4,7 @@
 
 Control a Windows desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host. No model API key, network listener or cloud account is required by this server.
 
-**Experimental v0.1.** Each observation is a single PNG. Live video, voice, autonomous planning and multi-monitor control are outside this release. This independent project has no affiliation with OpenAI.
+**v0.2.** Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
 
 ## Quick start
 
@@ -39,20 +39,20 @@ Try this prompt in the client.
 
 Expect `Hell` and four dots. The demo has one field and keeps state for one server process. Tab toggles focus, Escape removes focus and Backspace deletes a character. Other keys have no effect in the demo. The field holds 500 UTF-16 units and shows up to 32 dots.
 
-| Mode | Access |
-| --- | --- |
-| demo (default) | Simulated 480 × 240 field |
-| observe | Windows primary screen capture only |
-| control | Windows primary screen capture and input to the interactive desktop |
+| Mode           | Access                                                              |
+| -------------- | ------------------------------------------------------------------- |
+| demo (default) | Simulated 480 × 240 field                                           |
+| observe        | Windows primary screen capture only                                 |
+| control        | Windows primary screen capture and input to the interactive desktop |
 
 Change the final argument in the host configuration to select a mode. Restart after changes. Live modes require an unlocked interactive Windows session, Windows PowerShell 5.1 and permission to run the included script. Each call starts a helper process with a 60-second timeout. The local approval dialog defaults to No. Keep the target window focused and release modifier keys. If your MCP host steals focus, deny the request. Stop the server from the host or use Ctrl+C in a terminal.
 
-| MCP tool / CLI action | JSON input | Result |
-| --- | --- | --- |
-| screenshot | `{}` | Dimensions and PNG, saved to disk only by the CLI |
-| click | `{"x":240,"y":120}` | Left click in primary screen physical pixels from top left |
-| type_text | `{"text":"你好"}` | Single line Unicode text, 1–500 UTF-16 units |
-| press | `{"key":"Tab"}` | Enter, Tab, Escape, Backspace or an arrow named Left, Right, Up or Down |
+| MCP tool / CLI action | JSON input          | Result                                                                  |
+| --------------------- | ------------------- | ----------------------------------------------------------------------- |
+| screenshot            | `{}`                | Dimensions and PNG, saved to disk only by the CLI                       |
+| click                 | `{"x":240,"y":120}` | Left click in primary screen physical pixels from top left              |
+| type_text             | `{"text":"你好"}`   | Single line Unicode text, 1–500 UTF-16 units                            |
+| press                 | `{"key":"Tab"}`     | Enter, Tab, Escape, Backspace or an arrow named Left, Right, Up or Down |
 
 ## Privacy and limitations
 
@@ -68,5 +68,4 @@ Use a disposable desktop for first tests. A screenshot can expose all visible da
 
 预期看到三个圆点，返回值为“你好世”。确认接入成功后，把配置最后一个参数改为 observe（只读截图）或 control（截图和输入），重启客户端。真实桌面仅支持 Windows 主屏，每次操作都需要本机确认。也可在 PowerShell 7 中运行 `node index.js run observe screenshot '{}' desktop.png`。
 
-建议在测试账号中试用。截图可能发送给模型服务商，输入内容可能出现在进程参数和日志中。请关闭敏感窗口，不要输入密码。屏幕上的指令可能误导模型，确认前请核对窗口与坐标。窗口焦点变化时可能操作错误对象。拒绝弹窗可取消当次操作，停止 MCP 服务可结束会话。当前版本逐次截图，尚未实现实时视频流和语音控制。
-
+建议在测试账号中试用。截图可能发送给模型服务商，输入内容可能出现在进程参数和日志中。请关闭敏感窗口，不要输入密码。屏幕上的指令可能误导模型，确认前请核对窗口与坐标。窗口焦点变化时可能操作错误对象。拒绝弹窗可取消当次操作，停止 MCP 服务可结束会话。使用 `node index.js frames demo` 或 MCP 的 watch 工具体验连续采集和增量传输。真实屏幕每次最多共享 60 秒，可随时点击停止共享。
