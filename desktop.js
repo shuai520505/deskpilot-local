@@ -46,7 +46,10 @@ export function desktop(
     busy = true
     let grant
     try {
-      grant = demo ? { read: demo.capture, signal } : await share(spec, signal, destination)
+      const start = performance.now()
+      grant = demo
+        ? { read: () => demo.capture(!once && (performance.now() - start) % 1000 < 500), signal }
+        : await share(spec, signal, destination)
       grant.signal?.throwIfAborted()
       if (once) {
         const frame = await grant.read()

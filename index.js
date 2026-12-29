@@ -28,6 +28,26 @@ async function print(value) {
 }
 
 async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
+  if (command === 'ui') {
+    const { startConsole } = await import('./src/console.js')
+    const { providerFromEnv } = await import('./src/provider.js')
+    const { url } = await startConsole({
+      mode,
+      version,
+      provider: providerFromEnv(),
+      port: Number(action ?? 0),
+      signal: stop.signal,
+    })
+    console.log(
+      'DeskPilot ' +
+        version +
+        ' · ' +
+        mode +
+        ' · Ctrl+C to stop\nOpen this private link on this computer. Do not share it.\n' +
+        url,
+    )
+    return
+  }
   if (command === 'task') {
     const { providerFromEnv } = await import('./src/provider.js')
     const { taskEvents } = await import('./src/agent.js')
@@ -64,6 +84,7 @@ async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
   console.log(
     [
       'DeskPilot Local ' + version,
+      'deskpilot ui [MODE] [PORT]     Open a local control console',
       'deskpilot serve [MODE]',
       'deskpilot run MODE ACTION [JSON] [new.png]',
       'deskpilot frames MODE [JSON]   Emit lossless NDJSON frames',

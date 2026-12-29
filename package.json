@@ -1,18 +1,21 @@
 {
   "name": "deskpilot-local",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "start": "node index.js",
+    "start": "node index.js ui",
     "test": "node --test",
     "format": "prettier --write .",
-    "check": "prettier --check ."
+    "check": "prettier --check .",
+    "ui": "node index.js ui"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "6.0.0",
+    "@fontsource/ibm-plex-mono": "6.0.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "pngjs": "^7.0.0",
     "zod": "^4.6.7"
