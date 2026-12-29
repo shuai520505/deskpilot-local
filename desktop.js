@@ -4,14 +4,27 @@ import { encodeFrames, streamOptions } from './src/frames.js'
 import { nativeInput, openShare } from './src/native.js'
 
 const coord = z.number().int().min(0).max(65535)
+const point = { x: coord, y: coord }
 export const tools = {
   screenshot: [
     'Get primary screen PNG and pixel dimensions. Origin is top left.',
     z.strictObject({}),
   ],
   click: [
-    'Left click a pixel. Inspect a fresh screenshot first.',
-    z.strictObject({ x: coord, y: coord }),
+    'Click a pixel once or twice. Inspect a fresh screenshot first.',
+    z.strictObject({
+      ...point,
+      button: z.enum(['left', 'right']).default('left'),
+      count: z.number().int().min(1).max(2).default(1),
+    }),
+  ],
+  move: ['Move the pointer to a primary screen pixel.', z.strictObject(point)],
+  scroll: [
+    'Scroll at a pixel. Positive amounts scroll down, negative up.',
+    z.strictObject({
+      ...point,
+      amount: z.union([z.number().int().min(-10).max(-1), z.number().int().min(1).max(10)]),
+    }),
   ],
   type_text: [
     'Insert literal text in the focused field.',
@@ -26,7 +39,22 @@ export const tools = {
   press: [
     'Press one key in the foreground window.',
     z.strictObject({
-      key: z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Left', 'Right', 'Up', 'Down']),
+      key: z.enum([
+        'Enter',
+        'Tab',
+        'Escape',
+        'Backspace',
+        'Left',
+        'Right',
+        'Up',
+        'Down',
+        'Space',
+        'Home',
+        'End',
+        'PageUp',
+        'PageDown',
+        'Delete',
+      ]),
     }),
   ],
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { checkHelper, helperEnvironment } from './src/platform.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import png from 'pngjs'
@@ -59,20 +59,36 @@ test('invalid requests fail before desktop access', async () => {
     await assert.rejects(run(action, args))
   }
 })
-test(
-  'Windows helper builds Unicode events without sending them',
-  { skip: process.platform !== 'win32' },
-  () => {
-    const result = JSON.parse(
-      execFileSync('powershell.exe', [
-        '-NoProfile',
-        '-NonInteractive',
-        '-File',
-        'windows.ps1',
-        'check',
-      ]),
-    )
+test('native helper compiles and self-tests without capturing or sending events', async () => {
+  const result = await checkHelper()
+  assert.equal(result.platform, process.platform)
+  if (process.platform === 'win32') {
     assert.equal(result.scan, 0x4e2d)
     assert.ok([28, 40].includes(result.inputSize))
-  },
-)
+    assert.equal(result.extended, 1)
+  }
+  assert.deepEqual(
+    helperEnvironment({ DISPLAY: ':99', DESKPILOT_API_KEY: 'secret', GITHUB_TOKEN: 'secret' }),
+    { DISPLAY: ':99' },
+  )
+})
+
+test('pointer parameters, editing and wheel limits', async () => {
+  const run = desktop()
+  for (const args of [
+    { x: 480, y: 0, amount: 1 },
+    { x: 100, y: 100, amount: 0 },
+    { x: 100, y: 100, amount: 11 },
+  ])
+    await assert.rejects(run('scroll', args))
+  await assert.rejects(run('click', { x: 240, y: 120, count: 3 }))
+  await assert.rejects(run('move', { x: 0, y: 240 }))
+  assert.deepEqual((await run('move', { x: 25, y: 27 })).pointer, { x: 25, y: 27 })
+  assert.equal((await run('scroll', { x: 3, y: 0, amount: -2 })).wheel, -2)
+  await run('click', { x: 200, y: 100, count: 2 })
+  await run('type_text', { text: 'AB' })
+  await run('press', { key: 'Left' })
+  await run('press', { key: 'Space' })
+  const edited = await run('press', { key: 'Delete' })
+  assert.equal(edited.value, 'A ')
+})

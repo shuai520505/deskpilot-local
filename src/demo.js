@@ -24,20 +24,39 @@ export function simulated() {
     value = ''
   const width = 480,
     height = 240
-  const state = () => ({ mode: 'demo', width, height, active, value })
+  let cursor = 0,
+    pointer = null,
+    wheel = 0
+  const state = () => ({ mode: 'demo', width, height, active, value, cursor, pointer, wheel })
   function input(action, args) {
     const { x, y, key, text } = args
-    if (action === 'click') {
+    if (x !== undefined) {
       if (x >= width || y >= height) throw Error('Outside screen')
+      pointer = { x, y }
+    }
+    if (action === 'scroll') wheel += args.amount
+    if (action === 'click' && args.button !== 'right') {
       active = x >= 60 && x < 420 && y >= 80 && y < 160
+      cursor = [...value].length
     }
     if (key === 'Escape') active = false
     if (key === 'Tab') active = !active
-    if (active && key === 'Backspace') value = [...value].slice(0, -1).join('')
-    if (text) {
-      if (!active) throw Error('Click the teal field first')
-      if (value.length + text.length > 500) throw Error('Field is full')
-      value += text
+    if (text && !active) throw Error('Click the teal field first')
+    if (active) {
+      const chars = [...value]
+      if (key === 'Home') cursor = 0
+      if (key === 'End') cursor = chars.length
+      if (key === 'Left') cursor = Math.max(0, cursor - 1)
+      if (key === 'Right') cursor = Math.min(chars.length, cursor + 1)
+      if (key === 'Delete') chars.splice(cursor, 1)
+      if (key === 'Backspace' && cursor > 0) chars.splice(--cursor, 1)
+      const insert = key === 'Space' ? ' ' : text
+      if (insert) {
+        if (value.length + insert.length > 500) throw Error('Field is full')
+        chars.splice(cursor, 0, ...insert)
+        cursor += [...insert].length
+      }
+      value = chars.join('')
     }
     return state()
   }
@@ -60,7 +79,7 @@ export function simulated() {
     round(64, 84, 352, 72, 0xfffef6ff)
     const count = Math.min([...value].length, 32)
     for (let i = 0; i < count; i++) rect(80 + i * 10, 116, 6, 8, 0x102238ff)
-    if (caret && active) rect(80 + count * 10, 110, 2, 20, 0x102238ff)
+    if (caret && active) rect(80 + Math.min(cursor, 32) * 10, 110, 2, 20, 0x102238ff)
     return memoryFrame(frame, state())
   }
   return { input, capture, state }

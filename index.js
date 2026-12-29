@@ -28,6 +28,13 @@ async function print(value) {
 }
 
 async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
+  if (command === 'doctor') {
+    const { diagnose } = await import('./src/doctor.js')
+    const results = await diagnose()
+    await print(results)
+    if (results.issues.length) process.exitCode = 1
+    return
+  }
   if (command === 'ui') {
     const { startConsole } = await import('./src/console.js')
     const { providerFromEnv } = await import('./src/provider.js')
@@ -84,6 +91,7 @@ async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
   console.log(
     [
       'DeskPilot Local ' + version,
+      'deskpilot doctor             Check local dependencies without a screenshot',
       'deskpilot ui [MODE] [PORT]     Open a local control console',
       'deskpilot serve [MODE]',
       'deskpilot run MODE ACTION [JSON] [new.png]',

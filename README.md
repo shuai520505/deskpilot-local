@@ -2,9 +2,9 @@
 
 [中文说明](#中文说明) · MIT · Node.js 22+
 
-Control a Windows desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host or use the built-in task loop. The offline demo runs without a network or API key.
+Control a Windows, macOS or Linux X11 desktop from an MCP client or the command line. Try the in-memory demo on Windows, Linux or macOS. Bring your own model and MCP host or use the built-in task loop. The offline demo runs without a network or API key.
 
-**v0.4.** Open the [bilingual console](docs/CONSOLE.md) with `npm start` for live preview, voice input and task controls. Run `node index.js task demo "Type Hello"` or [connect a vision model](docs/MODELS.md). Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
+**v0.5.** Check [platform requirements](docs/PLATFORMS.md) with `node index.js doctor`. Open the [bilingual console](docs/CONSOLE.md) with `npm start` for live preview, voice input and task controls. Run `node index.js task demo "Type Hello"` or [connect a vision model](docs/MODELS.md). Use `node index.js frames demo` or MCP `watch` for bounded streams of PNG keyframes and patches. See the [frame protocol](docs/FRAMES.md) and [roadmap](docs/ROADMAP.md). This independent project has no affiliation with OpenAI.
 
 ## Quick start
 
@@ -39,13 +39,13 @@ Try this prompt in the client.
 
 Expect `Hell` and four dots. The demo has one field and keeps state for one server process. Tab toggles focus, Escape removes focus and Backspace deletes a character. Other keys have no effect in the demo. The field holds 500 UTF-16 units and shows up to 32 dots.
 
-| Mode           | Access                                                              |
-| -------------- | ------------------------------------------------------------------- |
-| demo (default) | Simulated 480 × 240 field                                           |
-| observe        | Windows primary screen capture only                                 |
-| control        | Windows primary screen capture and input to the interactive desktop |
+| Mode           | Access                                                      |
+| -------------- | ----------------------------------------------------------- |
+| demo (default) | Simulated 480 × 240 field                                   |
+| observe        | Primary screen capture only                                 |
+| control        | Primary screen capture and input to the interactive desktop |
 
-Change the final argument in the host configuration to select a mode. Restart after changes. Live modes require an unlocked interactive Windows session, Windows PowerShell 5.1 and permission to run the included script. Each call starts a helper process with a 60-second timeout. The local approval dialog defaults to No. Keep the target window focused and release modifier keys. If your MCP host steals focus, deny the request. Stop the server from the host or use Ctrl+C in a terminal.
+Change the final argument in the host configuration to select a mode. Restart after changes. Live modes require an unlocked graphical session and the platform-specific dependencies. Each call starts a helper process with a 60-second timeout. The local approval dialog defaults to No. Keep the target window focused and release modifier keys. If your MCP host steals focus, deny the request. Stop the server from the host or use Ctrl+C in a terminal.
 
 | MCP tool / CLI action | JSON input          | Result                                                                  |
 | --------------------- | ------------------- | ----------------------------------------------------------------------- |
@@ -66,6 +66,6 @@ Use a disposable desktop for first tests. A screenshot can expose all visible da
 
 > 请截图，点击青绿色边框的输入框中心，输入“你好世界”，按一次 Backspace，再截图并报告工具返回的 value。
 
-预期看到三个圆点，返回值为“你好世”。确认接入成功后，把配置最后一个参数改为 observe（只读截图）或 control（截图和输入），重启客户端。真实桌面仅支持 Windows 主屏，每次操作都需要本机确认。也可在 PowerShell 7 中运行 `node index.js run observe screenshot '{}' desktop.png`。
+预期看到三个圆点，返回值为“你好世”。确认接入成功后，把配置最后一个参数改为 observe（只读截图）或 control（截图和输入），重启客户端。真实桌面支持 Windows、macOS 和 Linux X11 的主屏，每次操作都需要本机确认。也可在 PowerShell 7 中运行 `node index.js run observe screenshot '{}' desktop.png`。
 
 建议在测试账号中试用。截图可能发送给模型服务商，输入内容可能出现在进程参数和日志中。请关闭敏感窗口，不要输入密码。屏幕上的指令可能误导模型，确认前请核对窗口与坐标。窗口焦点变化时可能操作错误对象。拒绝弹窗可取消当次操作，停止 MCP 服务可结束会话。使用 `node index.js frames demo` 或 MCP 的 watch 工具体验连续采集和增量传输。真实屏幕每次最多共享 60 秒，可随时点击停止共享。

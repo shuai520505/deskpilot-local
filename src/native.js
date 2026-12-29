@@ -1,31 +1,24 @@
 import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { helperCommand, helperEnvironment } from './platform.js'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkSize } from './frames.js'
 
 const require = createRequire(import.meta.url)
-const file = (path) => fileURLToPath(new URL(path, import.meta.url))
-
-export function helperCommand() {
-  if (process.platform === 'win32')
-    return [
-      process.env.SystemRoot + '/System32/WindowsPowerShell/v1.0/powershell.exe',
-      '-NoProfile',
-      '-NonInteractive',
-      '-File',
-      file('../windows.ps1'),
-    ]
-  throw Error('Live mode requires Windows')
-}
 
 // No shell, secrets or input data on the helper command line. A grant is valid
 // only while the visible consent helper remains alive.
-export function requestHelper(request, signal, command = helperCommand()) {
+export async function requestHelper(request, signal, command) {
+  signal?.throwIfAborted()
+  command ??= await helperCommand()
   signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
     const [executable, ...args] = command
-    const child = spawn(executable, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn(executable, args, {
+      windowsHide: true,
+      env: helperEnvironment(),
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
     const lifetime = new AbortController()
     let ready = false,
       buffer = ''
