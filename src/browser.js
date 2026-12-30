@@ -126,6 +126,13 @@ function observePage() {
         el.value,
     )
     const item = { id: refs.length + 1, kind, name }
+    if (el.matches('input:required:invalid,textarea:required:invalid,select:required:invalid'))
+      item.needsInput = true
+    if (el.form && el.matches('button,input') && ['submit', 'image'].includes(el.type)) {
+      item.submit = true
+      if (!el.formNoValidate && !el.form.noValidate && el.form.matches(':invalid'))
+        item.formInvalid = true
+    }
     if (el.matches('input,textarea,select') && el.value) item.value = clean(el.value, 180)
     if (el.matches('input[type=checkbox],input[type=radio]')) item.checked = el.checked
     if (el.localName === 'select')
@@ -196,32 +203,54 @@ async function inspect(page) {
 }
 
 const keys = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' }
-async function usable(handle, expected) {
-  return handle.evaluate((el, expected) => {
-    if (
-      !el.isConnected ||
-      el.matches(':disabled,[aria-disabled=true],[type=password],[type=file],[type=hidden]')
-    )
-      return false
-    const label =
-      el.getAttribute('aria-label') ||
-      el.labels?.[0]?.innerText ||
-      el.placeholder ||
-      el.innerText ||
-      el.title ||
-      el.name ||
-      el.getAttribute('alt') ||
-      el.querySelector('img')?.alt ||
-      el.value
-    const kind = el.localName === 'input' ? el.type : el.getAttribute('role') || el.localName
-    return (
-      expected.kind === kind &&
-      String(label ?? '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 120) === expected.name
-    )
-  }, expected)
+async function usable(handle, expected, action) {
+  const activation =
+    action.action === 'click' || (action.action === 'press' && action.key === 'Enter')
+  const status = await handle.evaluate(
+    (el, { expected, activation }) => {
+      if (
+        !el.isConnected ||
+        el.matches(':disabled,[aria-disabled=true],[type=password],[type=file],[type=hidden]')
+      )
+        return false
+      // A batch may fill fields before activating a button. Check validity at
+      // activation time without firing the form's "invalid" event handlers.
+      const submit = Boolean(
+        el.form && el.matches('button,input') && ['submit', 'image'].includes(el.type),
+      )
+      if (submit !== Boolean(expected.submit)) return false
+      if (
+        activation &&
+        submit &&
+        !el.formNoValidate &&
+        !el.form.noValidate &&
+        el.form.matches(':invalid')
+      )
+        return 'incomplete'
+      const label =
+        el.getAttribute('aria-label') ||
+        el.labels?.[0]?.innerText ||
+        el.placeholder ||
+        el.innerText ||
+        el.title ||
+        el.name ||
+        el.getAttribute('alt') ||
+        el.querySelector('img')?.alt ||
+        el.value
+      const kind = el.localName === 'input' ? el.type : el.getAttribute('role') || el.localName
+      return (
+        expected.kind === kind &&
+        String(label ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 120) === expected.name
+      )
+    },
+    { expected, activation },
+  )
+  if (status === 'incomplete')
+    throw Error('Complete the required fields before submitting this form.')
+  return status
 }
 
 export async function openBrowser({
@@ -344,6 +373,15 @@ export async function openBrowser({
       ensure()
       const valid = await page.evaluate(({ x, y }) => {
         const el = document.elementFromPoint(x, y)
+        const button = el?.closest('button,input')
+        if (
+          button?.form &&
+          ['submit', 'image'].includes(button.type) &&
+          !button.formNoValidate &&
+          !button.form.noValidate &&
+          button.form.matches(':invalid')
+        )
+          return false
         return (
           !!el &&
           el !== document.documentElement &&
@@ -360,7 +398,7 @@ export async function openBrowser({
       let handle
       if (d.id !== undefined) {
         handle = handles?.get(String(d.id - 1))?.asElement()
-        if (!handle || !(await usable(handle, elements[d.id - 1])))
+        if (!handle || !(await usable(handle, elements[d.id - 1], d)))
           throw Error('Browser target changed')
         ensure()
         actionSignal?.throwIfAborted()

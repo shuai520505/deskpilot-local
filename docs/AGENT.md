@@ -27,6 +27,8 @@ Provide a public HTTP or HTTPS address. If the field is empty the first explicit
 
 The agent uses its own temporary profile. It does not attach to your everyday browser. Opening a new browser task without continuing, switching the model, stopping an active browser run or closing the server closes the managed session. Treat it as temporary. A page may still change remote data. Avoid private accounts and high-impact tasks.
 
+For standard HTML submit buttons, the agent checks browser validation before clicking. If the model tries to submit an incomplete form, it can get one turn to correct the action. Trying the same numbered submit button again immediately after submitting switches to a read-only check. Custom widgets and scripts may not expose these signals.
+
 The browser observes the main document and follows newly opened pages. Some embedded frames, canvas controls, shadow trees and protected pages may not expose usable controls. Screenshots can help with unnumbered targets. Downloads, file pickers and browser dialogs stop automatic handling. URL checks reject file URLs, embedded credentials and common literal local network addresses. They do not sandbox the network, resolve all DNS aliases or filter all page traffic.
 
 ### Windows

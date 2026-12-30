@@ -156,6 +156,10 @@ async function fixture() {
     }
     const field = shot.elements.find((el) => el.kind === 'text')
     const add = shot.elements.find((el) => el.kind === 'button')
+    assert.equal(field.needsInput, true)
+    assert.equal(add.submit, true)
+    assert.equal(add.formInvalid, true)
+    if (state.observations === 1) return reply({ action: 'click', id: add.id })
     reply({
       actions: [
         { action: 'fill', id: field.id, text: 'Buy tea' },

@@ -6,6 +6,7 @@
 - Run tasks in a fresh Chrome, Edge or Chromium profile. A text model can read controls, fill multiple fields, click, press keys and check changes. Continue in the same window when requested. Vision support is optional.
 - Control one selected Windows window or the full primary display with one explicit, time-limited permission per task. Display a stop bar and support F8 interruption. Primary-display automation requires image input.
 - Show action history, model timings and frame previews. Reject stale targets and invalid batches before sending input. Reserve a verification call and guard against repeated form entry.
+- Check required fields on standard web forms before clicking submit. Catch attempts to replay the same submission or click a Windows editor that already contains the text just entered.
 - Add a Windows source launcher and browser, model, cancellation and Windows fixture tests. Upgrade a checkout with `npm ci` before starting. MCP, SDK and previous display modes keep their existing defaults.
 
 ## 1.0.0

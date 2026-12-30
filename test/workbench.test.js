@@ -248,6 +248,24 @@ test('the model cannot click the same populated Windows field again after typing
     assert.equal(Boolean(calls.at(-1).verification), next === 1)
   }
 })
+test('a blank submit is corrected before input, then a second submit only triggers verification', async () => {
+  const submit = { action: 'click', id: 2 }
+  const d = driver()
+  d.read = async () => ({
+    ...shot,
+    text: d.sent.length ? 'Added tea' : 'Enter a task',
+    elements: [shot.elements[0], { ...shot.elements[1], submit: true, formInvalid: true }],
+  })
+  const { calls, events } = await run([submit, batch, submit, done], { driver: d })
+  assert.deepEqual(d.sent, batch.actions)
+  assert.equal(events.filter((e) => e.type === 'incomplete').length, 1)
+  assert.match(calls[1].instructions, /form is incomplete/)
+  assert.equal(calls[3].verification, true)
+  assert.equal(events.filter((e) => e.type === 'applied').length, 2)
+  const empty = driver(await d.read())
+  await assert.rejects(run([submit, submit], { driver: empty }), /required fields/)
+  assert.deepEqual(empty.sent, [])
+})
 test('repeated form submission is blocked and the final verifier cannot act', async () => {
   const d = driver({ ...shot, text: 'tea' })
   const { calls, events } = await run([batch, batch, done], { driver: d })

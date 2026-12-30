@@ -172,6 +172,8 @@ const formatError = (message) => {
       'No accessible controls. Use vision for this window.':
         '未能读取此窗口的控件，请使用支持视觉的模型并开启截图。',
       'Invalid model decision. Nothing was sent.': '模型动作格式错误，本步没有操作。',
+      'Complete the required fields before submitting this form.':
+        '表单还有未填或格式有误的必填项，已停止提交。',
       'Repeated action on an unchanged screen. Inspect it before continuing.':
         '画面没有变化，已阻止重复操作。请检查任务进度。',
       'Model changed. Reload the console.': '另一页面改变了模型，请刷新控制台。',
@@ -614,6 +616,13 @@ function progress(e) {
           ),
     )
   } else if (type === 'invalid') log(t('invalid'))
+  else if (type === 'incomplete')
+    log(
+      tr(
+        '表单未填完整，已阻止提交并提醒模型补填。',
+        'Submission blocked. Asked the model to complete the form.',
+      ),
+    )
   else if (type === 'proposal') {
     phase = 'running'
     const what =

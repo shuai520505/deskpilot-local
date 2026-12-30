@@ -119,6 +119,12 @@ function eventAction(d, shot) {
   return args
 }
 
+function submitButton(action, shot) {
+  if (shot.mode !== 'browser' || !action.id) return
+  if (action.action !== 'click' && !(action.action === 'press' && action.key === 'Enter')) return
+  return shot.elements.find((el) => el.id === action.id && el.submit)
+}
+
 // One observation per model turn. No images are sent in text mode. The final
 // turn is reserved for verification even when a model proposes a batch.
 export async function automate({ driver, provider, options, emit, signal }) {
@@ -194,7 +200,6 @@ export async function automate({ driver, provider, options, emit, signal }) {
       }
       throw e
     }
-    correction = undefined
     const ms = Math.round(performance.now() - start)
     const first = actions[0]
     if (['ask', 'done'].includes(first.action)) {
@@ -208,6 +213,21 @@ export async function automate({ driver, provider, options, emit, signal }) {
     }
     const signature = JSON.stringify(actions)
     const observed = vision ? data : JSON.stringify(state)
+    const button = submitButton(first, shot)
+    const repeatedSubmit =
+      button &&
+      previous?.submitted &&
+      previous.submitted.url === shot.url &&
+      previous.submitted.id === button.id &&
+      previous.submitted.name === button.name
+    if (button?.formInvalid && !repeatedSubmit) {
+      if (correction) throw Error('Complete the required fields before submitting this form.')
+      correction =
+        'The form is incomplete. No click was made. Fill the missing required field first using {"action":"fill","id":1,"text":"..."} with the actual field id and user-provided text. If information is missing, ask.'
+      await publish({ type: 'incomplete', step, ms })
+      continue
+    }
+    correction = undefined
     const repeatedText = actions.some(
       (d) =>
         d.text &&
@@ -238,7 +258,7 @@ export async function automate({ driver, provider, options, emit, signal }) {
       first.x != null &&
       driver.pointEligible &&
       !(await interruptible(stop, () => driver.pointEligible(first)))
-    if (repeatedText || repeatedEdit || cycle || missedTarget) {
+    if (repeatedSubmit || repeatedText || repeatedEdit || cycle || missedTarget) {
       // A small model can try to replay a complete form on a *changed* page.
       // A verification-only turn may report success or ask, never do more work.
       await publish({ type: 'verifying', step, ms, missedTarget: Boolean(missedTarget) })
@@ -275,7 +295,14 @@ export async function automate({ driver, provider, options, emit, signal }) {
       first.action === 'click' &&
       shot.elements.find((el) => el.kind === 'Edit' && el.id === first.id)
     const entered = actions.at(-1).action === 'type_text' && actions.at(-1).text
-    previous = { observed, signature, edit, entered }
+    const submitted = submitButton(actions.at(-1), shot)
+    previous = {
+      observed,
+      signature,
+      edit,
+      entered,
+      submitted: submitted && { id: submitted.id, name: submitted.name, url: shot.url },
+    }
     recent.push(signature)
     for (const [index, action] of actions.entries()) {
       const detail = eventAction(action, shot)
