@@ -7,12 +7,14 @@ using System.Diagnostics;
 using System.Collections;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 static class WindowsFixture {
     static Form form;
     static TextBox editor;
     static bool clicked;
+    static bool useModel;
     static async Task ExpectText(string expected) {
         for(int i=0; i<40; i++) {
             await Task.Delay(50);
@@ -42,6 +44,46 @@ static class WindowsFixture {
             Console.Error.WriteLine("Other control in fixture: "+kind);
         }
         throw new Exception("No accessible editor on the fixture window");
+    }
+
+    // Optional real-model run. Keep the transport local to this test executable.
+    // No model action is allowed outside the fixture's single empty text box.
+    static async Task ModelRun(WindowTarget.Entry mine,Point point) {
+        var codec=new JavaScriptSerializer();
+        clicked=false;
+        editor.Clear();
+        int id=0;
+        bool typed=false;
+        using(var target=new WindowTarget(mine.window,mine.pid,mine.title)){
+            Console.WriteLine("model-ready");
+            for(int turn=0;turn<16;turn++){
+                string line=await Task.Run(()=>Console.ReadLine());
+                if(line==null)throw new Exception("Model test disconnected");
+                var action=codec.Deserialize<Request>(line);
+                AssertTarget(point);
+                if(action.action=="inspect"){
+                    var frame=await Task.Run(()=>target.Inspect());
+                    id=FindEditor(frame,editor.Text);
+                    Console.WriteLine(codec.Serialize(frame));
+                    continue;
+                }
+                if(action.action=="done"){
+                    if(!clicked||!typed||editor.Text!="Tea")throw new Exception("Model did not complete the task");
+                    return;
+                }
+                if(action.action=="click"&&!clicked&&id>0&&action.id==id){
+                    await Task.Run(()=>target.Send(action.action,id,0,0,0,null,1,null,0));
+                    for(int i=0;i<30&&!clicked;i++)await Task.Delay(50);
+                    if(!clicked||!editor.Focused)throw new Exception("No model click received");
+                } else if(action.action=="type_text"&&clicked&&editor.Focused&&!typed&&action.text=="Tea"){
+                    await Task.Run(()=>target.Send(action.action,0,0,0,0,null,1,action.text,0));
+                    await ExpectText("Tea");
+                    typed=true;
+                } else throw new Exception("Model requested an unexpected operation");
+                Console.WriteLine(codec.Serialize(new {sent=true}));
+            }
+            throw new Exception("Model did not finish");
+        }
     }
 
     static async void Exercise(object sender,EventArgs args) {
@@ -102,6 +144,7 @@ static class WindowsFixture {
                 await Task.Delay(200);
                 if(!clicked)throw new Exception("Primary-screen click not received");
             }
+            if(useModel)await ModelRun(mine,point);
             Console.WriteLine("verified");
             Environment.ExitCode=0;
         } catch(Exception ex) {
@@ -111,10 +154,12 @@ static class WindowsFixture {
     }
 
     [STAThread]
-    static int Main() {
+    static int Main(string[] args) {
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true" ||
            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted") return 2;
         Environment.ExitCode=1;
+        useModel=args.Length==1&&args[0]=="--model";
+        Console.OutputEncoding=new System.Text.UTF8Encoding(false);
         Native.SetProcessDPIAware();
         using(form=new Form()){
             form.Text="DeskPilot CI fixture";

@@ -146,6 +146,23 @@ export async function automate({ driver, provider, options, emit, signal }) {
       throw Error('No accessible controls. Use vision for this window.')
     const start = performance.now()
     let instructions = prompt
+    if (
+      target === 'window' &&
+      !vision &&
+      previous?.edit &&
+      shot.elements.some(
+        (el) =>
+          el.focused &&
+          el.kind === 'Edit' &&
+          el.id === previous.edit.id &&
+          el.name === previous.edit.name,
+      )
+    )
+      instructions = [
+        windowInstructions[0],
+        ...common,
+        'The click succeeded. A text field is focused. If text is missing, the next action is {"action":"type_text","text":"..."} with the requested text. Do not repeat the click. Use {"action":"press","key":"Tab"} to press a key, or {"action":"click","id":2} on ANOTHER numbered control if needed.',
+      ].join('\n')
     if (correction) instructions += '\n' + correction
     const context = {
       instructions,
@@ -239,7 +256,11 @@ export async function automate({ driver, provider, options, emit, signal }) {
       previous.signature === signature
     )
       throw Error('Repeated action on an unchanged screen. Inspect it before continuing.')
-    previous = { observed, signature }
+    const edit =
+      actions.length === 1 &&
+      first.action === 'click' &&
+      shot.elements.find((el) => el.kind === 'Edit' && el.id === first.id)
+    previous = { observed, signature, edit }
     recent.push(signature)
     for (const [index, action] of actions.entries()) {
       const detail = eventAction(action, shot)

@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      local_model:
+        type: boolean
+        description: Run Qwen against the disposable Windows fixture (about 620 MB)
+        default: false
 permissions:
   contents: read
 jobs:
@@ -33,6 +39,9 @@ jobs:
         run: npm run test:package
       - if: runner.os == 'Windows'
         run: node tools/windows-smoke.js
+      - if: runner.os == 'Windows' && inputs.local_model
+        timeout-minutes: 12
+        run: ./tools/windows-model.ps1
       - if: runner.os == 'Linux'
         run: /usr/bin/python3 tools/x11_smoke.py
       - uses: actions/setup-python@v5

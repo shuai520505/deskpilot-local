@@ -200,6 +200,22 @@ test('two browser actions take one inference plus final verification, logs omit 
   assert.doesNotMatch(JSON.stringify(events), /tea/)
   assert.equal(events.filter((e) => e.type === 'frame').length, 2)
 })
+test('a confirmed Windows edit click tells the model to enter missing text without reclicking', async () => {
+  const editor = { id: 1, kind: 'Edit', name: 'Task', focused: true, value: '' }
+  const entry = { action: 'type_text', text: 'Tea' }
+  const click = { action: 'click', id: 1 }
+  for (const focused of [true, false]) {
+    const d = driver({ ...shot, mode: 'window', elements: [{ ...editor, focused }] })
+    const { calls } = await run([click, ...(focused ? [entry] : []), done], {
+      driver: d,
+      options: { ...options, target: 'window' },
+    })
+    assert.equal(calls[1].instructions.includes('A text field is focused'), focused)
+    assert.ok(!calls[0].instructions.includes('A text field is focused'))
+    assert.deepEqual(d.sent, focused ? [click, entry] : [click])
+    assert.ok(calls.every((c) => !('data' in c.shot)))
+  }
+})
 test('repeated form submission is blocked and the final verifier cannot act', async () => {
   const d = driver({ ...shot, text: 'tea' })
   const { calls, events } = await run([batch, batch, done], { driver: d })
