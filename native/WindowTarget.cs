@@ -15,7 +15,18 @@ public sealed class WindowTarget : IDisposable {
     delegate bool EnumProc(IntPtr window, IntPtr unused);
     [StructLayout(LayoutKind.Sequential)]
     struct Bounds { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct GuiInfo {
+        public int size, flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public Bounds caretBounds;
+    }
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr arg);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr arg);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint threadId, ref GuiInfo info);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
@@ -151,9 +162,32 @@ public sealed class WindowTarget : IDisposable {
         } catch {image.Dispose();throw;}
     }
 
+    static IntPtr FocusedWindow() {
+        uint process;
+        uint thread=Native.GetWindowThreadProcessId(Native.GetForegroundWindow(),out process);
+        var info=new GuiInfo {size=Marshal.SizeOf(typeof(GuiInfo))};
+        return thread!=0 && GetGUIThreadInfo(thread,ref info)?info.focus:IntPtr.Zero;
+    }
+    // Classic multiline and RichEdit controls can appear as Document or
+    // disappear from the UI Automation control tree on older WinForms apps.
+    static bool NativeEditor(IntPtr handle) {
+        if(handle==IntPtr.Zero)return false;
+        var name=new StringBuilder(256);
+        if(GetClassName(handle,name,name.Capacity)==0)return false;
+        string value=name.ToString();
+        if(!value.Equals("Edit",StringComparison.OrdinalIgnoreCase) &&
+           !value.StartsWith("RichEdit",StringComparison.OrdinalIgnoreCase) &&
+           !value.StartsWith("WindowsForms10.EDIT.",StringComparison.OrdinalIgnoreCase) &&
+           !value.StartsWith("WindowsForms10.RichEdit",StringComparison.OrdinalIgnoreCase))return false;
+        int style=GetWindowLong(handle,-16);
+        if((style&0x20)!=0)throw new InvalidOperationException("Protected field");
+        return style!=0 && (style&0x800)==0;
+    }
     int[] Focus() {
+        var handle=FocusedWindow();
+        bool editor=NativeEditor(handle);
         var el=AutomationElement.FocusedElement;
-        if(el==null)return null;
+        if(el==null)return editor?new int[]{-1,unchecked((int)handle.ToInt64())}:null;
         if(el.Current.IsPassword)throw new InvalidOperationException("Protected field");
         return el.GetRuntimeId();
     }
@@ -166,9 +200,48 @@ public sealed class WindowTarget : IDisposable {
         if(String.IsNullOrEmpty(s))return "";
         return s.Length>n?s.Substring(0,n):s;
     }
+    static string EditorValue(AutomationElement el) {
+        object pattern;
+        if(el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern))
+            return Short(((ValuePattern)pattern).Current.Value,240);
+        if(el.TryGetCurrentPattern(TextPattern.Pattern,out pattern))
+            return Short(((TextPattern)pattern).DocumentRange.GetText(240),240);
+        return "";
+    }
+    void AddMissingEditors(List<object> result,HashSet<IntPtr> found) {
+        var handles=new List<IntPtr>();
+        EnumChildWindows(window,delegate(IntPtr child,IntPtr unused){
+            if(!found.Contains(child))handles.Add(child);
+            return handles.Count<260;
+        },IntPtr.Zero);
+        var focused=FocusedWindow();
+        foreach(var child in handles){
+            if(result.Count>=85)break;
+            uint process;
+            Native.GetWindowThreadProcessId(child,out process);
+            Bounds box;
+            if(process!=pid || GetAncestor(child,2)!=window || !IsWindowVisible(child) ||
+               !IsWindowEnabled(child) || !NativeEditor(child) || !GetWindowRect(child,out box))continue;
+            var center=new Point((box.left+box.right)/2,(box.top+box.bottom)/2);
+            if(!bounds.Contains(center) || Native.WindowFromPoint(center)!=child)continue;
+            string name="", value="";
+            try {
+                var el=AutomationElement.FromHandle(child);
+                if(el!=null && el.Current.NativeWindowHandle==unchecked((int)child.ToInt64())){
+                    if(el.Current.IsPassword)throw new InvalidOperationException("Protected field");
+                    name=Short(el.Current.Name,100);
+                    value=EditorValue(el);
+                }
+            } catch(ElementNotAvailableException){continue;}
+            points.Add(center);
+            kinds.Add("Edit");
+            result.Add(new {id=points.Count,kind="Edit",name=name,value=value,focused=child==focused});
+        }
+    }
     List<object> Elements(out string text) {
         points.Clear();kinds.Clear();
         var result=new List<object>();
+        var editors=new HashSet<IntPtr>();
         var visible=new StringBuilder();
         var watch=Stopwatch.StartNew();
         var queue=new Queue<AutomationElement>();
@@ -188,10 +261,10 @@ public sealed class WindowTarget : IDisposable {
                 if(Interactive.Contains(kind) && el.Current.IsEnabled && !box.IsEmpty) {
                     var center=new Point((int)(box.X+box.Width/2),(int)(box.Y+box.Height/2));
                     if(bounds.Contains(center)){
-                        string value="";
-                        object pattern;
-                        if(kind=="Edit" && el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern))
-                            value=Short(((ValuePattern)pattern).Current.Value,240);
+                        var handle=new IntPtr(el.Current.NativeWindowHandle);
+                        if(NativeEditor(handle))kind="Edit";
+                        string value=kind=="Edit"?EditorValue(el):"";
+                        if(kind=="Edit")editors.Add(handle);
                         points.Add(center);
                         kinds.Add(kind);
                         result.Add(new {id=points.Count,kind=kind,name=name,value=value,focused=el.Current.HasKeyboardFocus});
@@ -206,6 +279,7 @@ public sealed class WindowTarget : IDisposable {
                 }
             } catch(ElementNotAvailableException) {}
         }
+        AddMissingEditors(result,editors);
         text=visible.ToString();
         return result;
     }
@@ -272,8 +346,11 @@ public sealed class WindowTarget : IDisposable {
         var current=Focus();
         if(allowEdit) {
             var field=AutomationElement.FocusedElement;
-            if(field==null || field.Current.ControlType!=ControlType.Edit || field.Current.IsPassword ||
-                !field.Current.BoundingRectangle.Contains(points[LastEdit].X,points[LastEdit].Y))
+            var focused=FocusedWindow();
+            var point=points[LastEdit];
+            bool native=NativeEditor(focused) && Native.WindowFromPoint(point)==focused && GetAncestor(focused,2)==window;
+            if((field!=null && field.Current.IsPassword) || (!native && (field==null ||
+                field.Current.ControlType!=ControlType.Edit || !field.Current.BoundingRectangle.Contains(point.X,point.Y))))
                 throw new InvalidOperationException("Input focus changed");
         }else if(!Same(focus,current))throw new InvalidOperationException("Input focus changed");
         allowEdit=false;

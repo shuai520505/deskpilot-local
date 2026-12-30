@@ -28,13 +28,18 @@ static class WindowsFixture {
             throw new Exception("Fixture is not in the foreground");
     }
 
-    static int FindEditor(object observation) {
+    static int FindEditor(object observation,string expected) {
         var type=observation.GetType();
         var image=Convert.FromBase64String((string)type.GetProperty("data").GetValue(observation,null));
         if(image.Length<100 || image[0]!=255 || image[1]!=216)throw new Exception("Expected window JPEG");
         foreach(var el in (IEnumerable)type.GetProperty("elements").GetValue(observation,null)){
             var kind=(string)el.GetType().GetProperty("kind").GetValue(el,null);
-            if(kind=="Edit")return (int)el.GetType().GetProperty("id").GetValue(el,null);
+            if(kind=="Edit"){
+                var value=(string)el.GetType().GetProperty("value").GetValue(el,null);
+                if(value.TrimEnd('\r','\n')!=expected)throw new Exception("Editor value missing from observation");
+                return (int)el.GetType().GetProperty("id").GetValue(el,null);
+            }
+            Console.Error.WriteLine("Other control in fixture: "+kind);
         }
         throw new Exception("No accessible editor on the fixture window");
     }
@@ -65,14 +70,14 @@ static class WindowsFixture {
             clicked=false;
             var mine=WindowTarget.List().Single(w=>w.pid==Process.GetCurrentProcess().Id && w.title==form.Text);
             using(var scoped=new WindowTarget(mine.window,mine.pid,mine.title)) {
-                int id=await Task.Run(()=>FindEditor(scoped.Inspect()));
+                int id=await Task.Run(()=>FindEditor(scoped.Inspect(),""));
                 AssertTarget(point);
                 await Task.Run(()=>scoped.Send("click",id,0,0,0,null,1,null,0));
                 await Task.Delay(200);
                 if(!clicked)throw new Exception("Window-scoped click not received");
                 await Task.Run(()=>scoped.Send("type_text",0,0,0,0,null,1,"Tea\u8336",0));
                 await ExpectText("Tea\u8336");
-                await Task.Run(()=>scoped.Inspect());
+                await Task.Run(()=>FindEditor(scoped.Inspect(),"Tea\u8336"));
                 form.Left+=10;
                 try {
                     await Task.Run(()=>scoped.Send("press",0,0,0,0,null,1,null,8));
@@ -100,7 +105,7 @@ static class WindowsFixture {
             Console.WriteLine("verified");
             Environment.ExitCode=0;
         } catch(Exception ex) {
-            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(ex.ToString());
         }
         form.Close();
     }
