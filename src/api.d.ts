@@ -119,7 +119,8 @@ export function taskEvents(
 ): AsyncGenerator<TaskEvent, void>
 export function providerFromEnv(env?: Record<string, string | undefined>): Provider | null
 export function startConsole(options?: {
-  mode?: Mode
+  mode?: Mode | 'agent'
+  headless?: boolean
   provider?: Provider | null
   version?: string
   port?: number

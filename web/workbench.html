@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f5f1" />
+    <title>DeskPilot Local</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/workbench.css" />
+    <script type="module" src="/workbench.js"></script>
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+      </symbol>
+      <symbol id="key" viewBox="0 0 24 24">
+        <circle cx="8" cy="9" r="5" />
+        <path d="m12 12 9 9m-6-6 3-3m0 6 3-3" />
+      </symbol>
+      <symbol id="monitor" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M12 17v4m-5 0h10" />
+      </symbol>
+      <symbol id="browserIcon" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="3" />
+        <path d="M2 9h20M6 6.5h.1m3 0h.1" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="stopIcon" viewBox="0 0 24 24">
+        <rect x="5" y="5" width="14" height="14" fill="currentColor" stroke="none" rx="3" />
+      </symbol>
+      <symbol id="refresh" viewBox="0 0 24 24">
+        <path d="M4 11a8 8 0 1 1 1 5m-1-5V5m0 6h6" />
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="13" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6" /></symbol>
+      <symbol id="zoom" viewBox="0 0 24 24">
+        <path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <img src="/icon.svg" alt="" width="36" height="36" />DeskPilot <span>Local</span>
+        </div>
+        <span id="connection" class="connection" role="status"></span>
+        <div class="header-actions">
+          <button class="quiet" id="language">
+            <svg><use href="#globe" /></svg><span>EN</span>
+          </button>
+          <button id="help" class="quiet" data-i="help"></button>
+          <button id="stop" class="stop" disabled>
+            <svg><use href="#stopIcon" /></svg><span data-i="stop"></span><kbd>Esc</kbd>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="notice" class="notice" role="alert" hidden></div>
+      <div class="desk">
+        <div class="rail">
+          <section class="surface panel">
+            <div class="row title">
+              <span class="index">01</span>
+              <h2 data-i="model"></h2>
+              <span id="model-state" class="badge"></span>
+            </div>
+            <div id="connected" hidden>
+              <p id="model-name"></p>
+              <p id="destination"></p>
+              <div class="row actions-left">
+                <button type="button" id="edit" data-i="edit"></button>
+                <button type="button" id="disconnect" class="quiet" data-i="disconnect"></button>
+              </div>
+            </div>
+            <form id="configure" autocomplete="off">
+              <fieldset id="credentials" disabled>
+                <label for="preset" data-i="preset"></label>
+                <select id="preset">
+                  <option value="custom" data-i="custom"></option>
+                  <option value="openai">OpenAI · Responses</option>
+                  <option value="mimo">Xiaomi MiMo · API</option>
+                  <option value="qwen">Qwen · DashScope</option>
+                  <option value="anthropic">Anthropic · Messages</option>
+                  <option value="ollama">Ollama · Local</option>
+                  <option value="local">LM Studio / llama.cpp</option>
+                </select>
+                <label for="endpoint" data-i="endpoint"></label>
+                <input
+                  id="endpoint"
+                  type="url"
+                  placeholder="https://api.openai.com/v1"
+                  spellcheck="false"
+                  required
+                  maxlength="1000"
+                />
+                <div class="grid">
+                  <div>
+                    <label for="format" data-i="format"></label>
+                    <select id="format">
+                      <option value="chat">Chat</option>
+                      <option value="responses">Responses</option>
+                      <option value="anthropic">Messages</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="model-id" data-i="modelId"></label>
+                    <input
+                      id="model-id"
+                      maxlength="160"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      placeholder="gpt-4.1-mini"
+                    />
+                  </div>
+                </div>
+                <label for="api-key">API Key</label>
+                <input
+                  type="password"
+                  id="api-key"
+                  maxlength="4096"
+                  autocomplete="new-password"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  placeholder="sk-…"
+                  required
+                />
+                <p class="tip" id="key-tip" data-i="keyHint"></p>
+                <div class="row connect-row">
+                  <button
+                    type="button"
+                    class="quiet"
+                    id="cancel-edit"
+                    hidden
+                    data-i="cancel"
+                  ></button>
+                  <button type="submit" id="connect" class="green">
+                    <svg><use href="#key" /></svg><span data-i="connect"></span>
+                  </button>
+                </div>
+                <p class="tip" id="probe-note" data-i="probe"></p>
+              </fieldset>
+            </form>
+          </section>
+          <section class="surface panel">
+            <div class="row title">
+              <span class="index">02</span>
+              <h2 data-i="target"></h2>
+            </div>
+            <fieldset id="targets" disabled>
+              <div class="switches" role="group">
+                <button type="button" id="browser" aria-pressed="true">
+                  <svg><use href="#browserIcon" /></svg><span data-i="browser"></span>
+                </button>
+                <button type="button" id="window" aria-pressed="false">
+                  <svg><use href="#monitor" /></svg><span data-i="window"></span>
+                </button>
+                <button type="button" id="desktop" aria-pressed="false">
+                  <svg><use href="#zoom" /></svg><span data-i="desktop"></span>
+                </button>
+              </div>
+              <div id="browser-settings">
+                <label for="url" data-i="startUrl"></label>
+                <input type="url" id="url" maxlength="2048" autocomplete="off" spellcheck="false" />
+                <label class="choice" id="resume-row" hidden
+                  ><input type="checkbox" id="resume" /><span data-i="resume"></span
+                ></label>
+              </div>
+              <div id="window-settings" hidden>
+                <label for="window-id" data-i="selectWindow"></label>
+                <div class="row picker">
+                  <select id="window-id"></select>
+                  <button type="button" class="square" id="reload">
+                    <svg><use href="#refresh" /></svg>
+                  </button>
+                </div>
+              </div>
+              <label for="vision" class="choice"
+                ><input type="checkbox" id="vision" /><span data-i="vision"></span
+              ></label>
+              <p class="tip" id="scope"></p>
+              <div class="row budget">
+                <label for="limit" data-i="limit"></label
+                ><input type="number" value="12" id="limit" min="2" max="40" required />
+              </div>
+            </fieldset>
+          </section>
+        </div>
+        <div class="primary-column">
+          <form id="composer" class="surface panel">
+            <div class="row title">
+              <span class="index">03</span>
+              <h1><label for="task" data-i="task"></label></h1>
+              <button type="button" id="example" class="quiet" data-i="example"></button>
+            </div>
+            <textarea id="task" maxlength="2000" rows="3" required></textarea>
+            <div class="row run-row">
+              <button id="dictate" type="button" class="quiet" aria-pressed="false">
+                <svg><use href="#mic" /></svg><span data-i="voice"></span>
+              </button>
+              <p class="tip" id="run-tip"></p>
+              <button id="run" class="primary" type="submit" disabled>
+                <span data-i="run"></span><svg><use href="#arrow" /></svg>
+              </button>
+            </div>
+          </form>
+          <section class="surface view">
+            <div class="row view-head">
+              <h2>
+                <svg><use href="#monitor" /></svg><span data-i="preview"></span>
+              </h2>
+              <span class="badge" id="stage"></span>
+              <span id="elapsed"></span>
+              <button id="release" class="quiet" data-i="release" hidden></button>
+              <button id="zoom-in" class="quiet square" disabled>
+                <svg><use href="#zoom" /></svg>
+              </button>
+            </div>
+            <div class="canvas">
+              <img id="frame" alt="" hidden />
+              <div id="empty">
+                <svg viewBox="0 0 100 72" class="drawing" aria-hidden="true">
+                  <rect x="8" y="6" width="71" height="50" rx="7" />
+                  <path d="M8 19h71M16 13h1m6 0h1m6 0h1M20 30h22m-22 8h13" />
+                  <path class="cursor" d="m52 32 36 13-15 5 9 12-7 5-9-13-8 11Z" />
+                </svg>
+                <strong id="empty-title"></strong>
+                <p id="empty-copy"></p>
+              </div>
+            </div>
+            <div class="row stat-row">
+              <span id="frame-status"></span><span id="metrics"></span>
+            </div>
+          </section>
+          <section class="surface timeline">
+            <div class="row title">
+              <h2 data-i="activity"></h2>
+              <span id="counter"></span
+              ><button id="clear" class="quiet" data-i="clear" hidden></button>
+            </div>
+            <p id="empty-log" class="tip" data-i="logHint"></p>
+            <ol id="log" aria-live="polite" hidden></ol>
+            <div id="result" role="status" hidden></div>
+          </section>
+        </div>
+      </div>
+      <footer>
+        <span
+          ><svg><use href="#lock" /></svg><span data-i="footer"></span></span
+        ><span id="version"></span>
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <h2 id="dialog-title"></h2>
+      <div id="details"></div>
+      <div class="dialog-actions">
+        <button id="dismiss" data-i="cancel"></button><button class="primary" id="agree"></button>
+      </div>
+    </dialog>
+    <dialog id="enlarged">
+      <form method="dialog"><button class="square" aria-label="Close">×</button></form>
+      <img id="large-frame" alt="" />
+    </dialog>
+  </body>
+</html>

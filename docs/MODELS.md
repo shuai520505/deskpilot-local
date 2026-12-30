@@ -1,5 +1,7 @@
 # Bring a vision model
 
+For the default console see [browser and Windows automation](AGENT.md). Use the API key form to connect a text model or enable image input for a vision model. The following instructions describe the environment configuration and the separate screenshot-based task loop.
+
 MCP clients provide their own planning and vision. They do not need the settings below. Use these settings for the built-in task loop. A plan has no shell, file or network tools. It can propose the desktop operations listed in the README and can ask, wait or finish.
 
 ## Offline lesson

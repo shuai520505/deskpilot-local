@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Open a model connection form from `npm start`. Test an API key, use an OpenAI-compatible, Responses or Anthropic endpoint, and clear the connection without editing a file. The original offline lesson remains available with `node index.js ui demo`.
+- Run tasks in a fresh Chrome, Edge or Chromium profile. A text model can read controls, fill multiple fields, click, press keys and check changes. Continue in the same window when requested. Vision support is optional.
+- Control one selected Windows window or the full primary display with one explicit, time-limited permission per task. Display a stop bar and support F8 interruption. Primary-display automation requires image input.
+- Show action history, model timings and frame previews. Reject stale targets and invalid batches before sending input. Reserve a verification call and guard against repeated form entry.
+- Add a Windows source launcher and browser, model, cancellation and Windows fixture tests. Upgrade a checkout with `npm ci` before starting. MCP, SDK and previous display modes keep their existing defaults.
+
 ## 1.0.0
 
 - Run a task and a live preview from a single bounded observation grant. Intermediate frames stay local. Each model decision uses a new screenshot.

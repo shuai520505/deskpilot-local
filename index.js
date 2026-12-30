@@ -27,7 +27,13 @@ async function print(value) {
     await once(process.stdout, 'drain', { signal: stop.signal })
 }
 
-async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
+async function main([
+  command,
+  mode = command === 'ui' ? 'agent' : 'demo',
+  action,
+  raw,
+  file = 'frame.png',
+]) {
   if (command === 'doctor') {
     const { diagnose } = await import('./src/doctor.js')
     const results = await diagnose()
@@ -92,7 +98,7 @@ async function main([command, mode = 'demo', action, raw, file = 'frame.png']) {
     [
       'DeskPilot Local ' + version,
       'deskpilot doctor             Check local dependencies without a screenshot',
-      'deskpilot ui [MODE] [PORT]     Open a local control console',
+      'deskpilot ui [agent|MODE] [PORT]     Connect a model and run a browser or Windows task',
       'deskpilot serve [MODE]',
       'deskpilot run MODE ACTION [JSON] [new.png]',
       'deskpilot frames MODE [JSON]   Emit lossless NDJSON frames',

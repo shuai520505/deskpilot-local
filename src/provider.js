@@ -21,7 +21,7 @@ const instructions = [
   '{"action":"ask","message":"Short request for human help"}',
 ].join('\n')
 
-function endpointURL(input) {
+export function endpointURL(input) {
   let url
   try {
     url = new URL(input)
@@ -31,27 +31,48 @@ function endpointURL(input) {
   const local = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
     throw Error('Use HTTPS or a loopback HTTP endpoint')
-  if (url.username || url.password || url.search || url.hash || url.origin.length > 140)
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.origin.length > 140 ||
+    url.href.length > 1000
+  )
     throw Error('Use an endpoint without credentials, query or fragment')
   return url
 }
 
 function payload(format, model, context) {
   const { shot, task, step, limit, history } = context
-  const { data, ...screen } = shot
-  const text = JSON.stringify({ task, step, limit, history, screen })
-  const url = 'data:image/png;base64,' + data
+  const { data, mime = 'image/png', ...screen } = shot
+  const system = context.instructions ?? instructions
+  const text =
+    context.instructions && Array.isArray(screen.elements)
+      ? [
+          'Task: ' + task,
+          'Turn ' + step + ' of ' + limit,
+          'Completed actions: ' + JSON.stringify(history),
+          'Current screen: ' + JSON.stringify(screen),
+          context.verification
+            ? 'Check the result. Reply only done or ask as JSON.'
+            : history.length
+              ? 'Check the result first. If the goal is now visible, respond with {"action":"done","message":"verified result"}. Otherwise give only the NEXT missing action. Do not repeat completed actions.'
+              : 'What is the next action? Reply with JSON.',
+        ].join('\n')
+      : JSON.stringify({ task, step, limit, history, screen })
+  const url = 'data:' + mime + ';base64,' + data
   if (format === 'responses')
     return {
       model,
       store: false,
-      instructions,
+      instructions: system,
       input: [
         {
           role: 'user',
           content: [
             { type: 'input_text', text },
-            { type: 'input_image', image_url: url },
+            ...(data ? [{ type: 'input_image', image_url: url }] : []),
           ],
         },
       ],
@@ -60,12 +81,14 @@ function payload(format, model, context) {
     return {
       model,
       max_tokens: 1024,
-      system: instructions,
+      system,
       messages: [
         {
           role: 'user',
           content: [
-            { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
+            ...(data
+              ? [{ type: 'image', source: { type: 'base64', media_type: mime, data } }]
+              : []),
             { type: 'text', text },
           ],
         },
@@ -74,13 +97,15 @@ function payload(format, model, context) {
   return {
     model,
     messages: [
-      { role: 'system', content: instructions },
+      { role: 'system', content: system },
       {
         role: 'user',
-        content: [
-          { type: 'text', text },
-          { type: 'image_url', image_url: { url } },
-        ],
+        content: data
+          ? [
+              { type: 'text', text },
+              { type: 'image_url', image_url: { url } },
+            ]
+          : text,
       },
     ],
   }
@@ -123,8 +148,8 @@ async function responseJSON(response) {
   }
 }
 
-// Only the launching process sets the destination. Neither a web request nor
-// the model response can supply an endpoint, access token or tool definition.
+// A provider binds its key to a single URL. A model decision can never
+// change that URL, attach headers, or supply an executable tool.
 export function providerFromEnv(env = process.env, send = fetch) {
   const {
     DESKPILOT_ENDPOINT: endpoint,
@@ -146,6 +171,7 @@ export function providerFromEnv(env = process.env, send = fetch) {
   )
     throw Error('Invalid model name')
   const headers = { 'content-type': 'application/json' }
+  if (key && !/^[\x21-\x7e]{1,4096}$/.test(key)) throw Error('Invalid API key format')
   if (format === 'anthropic') headers['anthropic-version'] = '2023-06-01'
   if (key) {
     if (format === 'anthropic') headers['x-api-key'] = key
@@ -183,7 +209,9 @@ export function providerFromEnv(env = process.env, send = fetch) {
       try {
         const value = modelText(format, result)
         if (typeof value !== 'string') throw Error()
-        return JSON.parse(value)
+        // Some compatible services unconditionally wrap even a JSON-only reply.
+        const fenced = value.trim().match(/^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/i)
+        return JSON.parse(fenced ? fenced[1] : value)
       } catch {
         throw Error('Model must return one JSON decision')
       }

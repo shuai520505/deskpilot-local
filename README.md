@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Release](https://github.com/shuai520505/deskpilot-local/releases/latest) · [MCP & SDK](docs/INTEGRATION.md) · [Models](docs/MODELS.md) · [Safety](SECURITY.md)
 
-DeskPilot lets people and AI agents inspect a desktop, propose actions and check the results. Use a bilingual browser console, a command line, an MCP client, or the JavaScript SDK. Start with a simulated desktop that never touches your real applications.
+Give a model a goal and let it operate a browser or a Windows application. Connect an API key in the local console, choose a target and watch the model click, type, read the updated interface and decide what to do next. Text models can use numbered controls. Vision models can also see screenshots and click pixels.
 
-![DeskPilot showing a verified task in the simulated desktop](docs/console-en.png)
+![Connect a model and choose a browser or a Windows window](docs/agent-en.png)
 
 ## Try it in two minutes
 
@@ -17,13 +17,19 @@ npm ci
 npm start
 ```
 
-Open the **complete private link** printed in your terminal. Click **Type Hello, DeskPilot**. The assistant focuses the teal field, enters text and verifies the result. Press Esc to interrupt a task in the console. Ctrl+C in the terminal stops the server.
+On Windows you can also double-click **Start-DeskPilot.cmd** in a source checkout. Open the **complete private link** printed in the terminal. Keep that terminal open.
 
-The offline lesson understands a small set of English and Chinese commands. It works without a model or API key. For general tasks, use an MCP host with vision or [configure a vision endpoint](docs/MODELS.md).
+1. **Connect a model.** Pick a provider or an OpenAI-compatible API. Check the base URL and model ID, enter your API key, then choose **Test & connect**. The probe makes one potentially billable call. For a local model, supply its loopback endpoint and model ID. A key is optional on loopback.
+2. **Choose a target.** Browser opens a separate Chrome, Edge or Chromium session. Set a public URL, put an explicit URL in the task, or leave both blank to open the local practice page. Windows users can select one open app or choose Desktop for cross-window tasks. Desktop sends the entire primary display to a vision model. Review the native prompt once for that task.
+3. **Run a task.** Choose **Use example** to add an item to a real browser page, then **Run task**. Check the actual list. To keep working on the same page, select **Continue in the previous browser window**. Otherwise the next browser task opens a fresh profile.
 
-Prefer a packaged install? Download `deskpilot-local-1.0.0.tgz` from [GitHub Releases](https://github.com/shuai520505/deskpilot-local/releases/tag/v1.0.0). From the download directory run `npm install --global ./deskpilot-local-1.0.0.tgz`, then `deskpilot ui demo`. Release packages are distributed through GitHub.
+Actions can have immediate effects. Use a non-sensitive test target first. **Stop** or **Esc** in the console interrupts a task. **F8** also stops the Windows window session. Ctrl+C in the terminal shuts down the server. Read [setup and boundaries](docs/AGENT.md) before sharing app data with a model.
 
-## Pick a mode
+For a packaged install download `deskpilot-local-1.1.0.tgz` from [GitHub Releases](https://github.com/shuai520505/deskpilot-local/releases/tag/v1.1.0). From the download directory run `npm install --global ./deskpilot-local-1.1.0.tgz`, then `deskpilot ui`.
+
+## Other modes
+
+Use `node index.js ui demo` for a simulated lesson without an API key. The following modes are available to the CLI and MCP server. The automatic browser and Windows sessions are separate and require explicit task submission from the agent console.
 
 | Mode    | Screen access                 | Mouse and keyboard                      |
 | ------- | ----------------------------- | --------------------------------------- |
@@ -57,9 +63,9 @@ For an MCP client that supports local stdio servers, add the following entry wit
 
 Restart the client and ask it to take a screenshot, click the teal field, type Hello, press Backspace and report the result. You should see `Hell`. The client supplies the model. The server exposes **screenshot**, **watch**, **click**, **move**, **scroll**, **press** and **type_text** in demo and control modes. Observe exposes only the first two.
 
-The built-in planner accepts Chat Completions, Responses and Anthropic Messages request formats. It sends a fresh image for each decision, validates one operation and observes the result before continuing. The model needs vision support and must return JSON. Endpoint behavior and billing depend on your provider.
+The built-in planner accepts Chat Completions, Responses and Anthropic Messages. Models must return JSON. In the agent console, screenshots are opt-in. The older display-based task commands require a vision model. Endpoint behavior and billing depend on your provider.
 
-## Live preview and voice
+## Live preview and voice in the three display modes
 
 - Watch a ten-second preview or enable **Live task preview** for up to 60 seconds. Local previews use full PNGs, changed rectangles and no-change notices. The selected rate is an upper bound.
 - Only the step observations go to the configured model. Capture pauses while a live input waits for approval. Stopping the share cancels the task.
@@ -94,6 +100,7 @@ Read the [typed SDK and tool reference](docs/INTEGRATION.md). Run [an MCP client
 npm run check
 npm run typecheck
 npm test
+npm run test:agent
 npm run test:package
 ```
 

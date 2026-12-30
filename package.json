@@ -1,6 +1,6 @@
 {
   "name": "deskpilot-local",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "exports": "./src/api.js",
   "files": [
@@ -26,6 +26,7 @@
   },
   "scripts": {
     "test:package": "node tools/package-smoke.js",
+    "test:agent": "node tools/agent-smoke.js",
     "example:mcp": "node examples/mcp.js",
     "example:stream": "node examples/stream.js",
     "start": "node index.js ui",
@@ -39,6 +40,7 @@
     "@fontsource-variable/manrope": "6.0.0",
     "@fontsource/ibm-plex-mono": "6.0.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "playwright-core": "1.66.1",
     "pngjs": "^7.0.0",
     "zod": "^4.6.7"
   },
@@ -57,6 +59,6 @@
     "type": "git",
     "url": "git+https://github.com/shuai520505/deskpilot-local.git"
   },
-  "description": "Supervised desktop control for people and AI agents over MCP and CLI",
+  "description": "Connect a model to control a browser or a Windows app, with a local console, MCP and CLI",
   "types": "./src/api.d.ts"
 }

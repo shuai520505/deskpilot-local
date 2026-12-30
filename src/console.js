@@ -15,6 +15,8 @@ const assets = new Map([
   ['/', [web('index.html'), 'text/html; charset=utf-8']],
   ['/app.js', [web('app.js'), 'text/javascript; charset=utf-8']],
   ['/voice.js', [web('voice.js'), 'text/javascript; charset=utf-8']],
+  ['/workbench.js', [web('workbench.js'), 'text/javascript; charset=utf-8']],
+  ['/workbench.css', [web('workbench.css'), 'text/css; charset=utf-8']],
   ['/style.css', [web('style.css'), 'text/css; charset=utf-8']],
   ['/icon.svg', [web('icon.svg'), 'image/svg+xml']],
   [
@@ -64,15 +66,21 @@ async function body(req, schema) {
 export async function startConsole({
   mode = 'demo',
   provider = null,
+  headless = false,
   version = require('../package.json').version,
   port = 0,
   signal,
 } = {}) {
   signal?.throwIfAborted()
   const token = randomBytes(32).toString('base64url')
+  const interactive = mode === 'agent'
+  const workspace = interactive ? await import('./workbench.js') : null
+  const workbench = workspace?.createWorkbench({ provider, version, headless })
+  const routes = workspace?.workbenchSchemas ?? schemas
   const local = () => desktop(mode, { destination: 'the local DeskPilot preview' })
-  let preview = local()
-  const agent = mode === 'demo' ? null : desktop(mode, { destination: provider?.origin })
+  let preview = interactive ? null : local()
+  const agent =
+    mode === 'demo' || interactive ? null : desktop(mode, { destination: provider?.origin })
   let active, origin, address
 
   async function handle(req, res) {
@@ -88,23 +96,27 @@ export async function startConsole({
     if (req.headers.host !== address) return reply(res, 403, { error: 'Invalid host' })
     const path = req.url
     if (req.method === 'GET' && assets.has(path)) {
-      const [file, mime] = assets.get(path)
+      const [file, mime] =
+        interactive && path === '/'
+          ? [web('workbench.html'), 'text/html; charset=utf-8']
+          : assets.get(path)
       const data = await readFile(file)
       res.writeHead(200, { 'Content-Type': mime })
       return res.end(data)
     }
-    if (req.method !== 'POST' || !schemas.has(path)) return reply(res, 404, { error: 'Not found' })
+    if (req.method !== 'POST' || !routes.has(path)) return reply(res, 404, { error: 'Not found' })
     if (req.headers.origin !== origin || req.headers.authorization !== 'Bearer ' + token)
       return reply(res, 403, { error: 'Open the private link printed by DeskPilot.' })
     if (req.headers['content-type'] !== 'application/json')
       return reply(res, 415, { error: 'Expected JSON' })
     let input
     try {
-      input = await body(req, schemas.get(path))
+      input = await body(req, routes.get(path))
     } catch {
       return reply(res, 400, { error: 'Invalid request' })
     }
     if (res.destroyed) return
+    if (path === '/api/info' && interactive) return reply(res, 200, workbench.info())
     if (path === '/api/info')
       return reply(res, 200, {
         mode,
@@ -112,13 +124,19 @@ export async function startConsole({
         provider: provider ? { origin: provider.origin, name: provider.name } : null,
       })
     if (path === '/api/stop') {
-      active?.abort()
+      const stopping = active
+      stopping?.abort()
+      // Let the caller know when the target has actually been released,
+      // so a subsequent task or disconnect won't race an aborted job.
+      if (stopping && interactive) await stopping.finished
       return reply(res, 200, { stopped: true })
     }
     if (active) return reply(res, 409, { error: 'Another operation is in progress' })
     if ((path === '/api/reset' || path === '/api/click') && mode !== 'demo')
       return reply(res, 403, { error: 'Demo only' })
     const job = new AbortController()
+    const settled = Promise.withResolvers()
+    job.finished = settled.promise
     active = job
     res.once('close', () => job.abort())
     const emit = async (event, signal = job.signal) => {
@@ -126,10 +144,19 @@ export async function startConsole({
       if (!res.write(JSON.stringify(event) + '\n')) await once(res, 'drain', { signal })
     }
     try {
-      if (path === '/api/frames' || path === '/api/task' || path === '/api/live') {
+      if (interactive && path !== '/api/execute') {
+        reply(res, 200, await workbench.configure(path, input, job.signal))
+      } else if (
+        path === '/api/frames' ||
+        path === '/api/task' ||
+        path === '/api/live' ||
+        path === '/api/execute'
+      ) {
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' })
         res.flushHeaders()
-        if (path === '/api/frames') {
+        if (interactive) {
+          await workbench.run(input, emit, job.signal)
+        } else if (path === '/api/frames') {
           for await (const frame of preview.frames(input, job.signal))
             await emit({ type: 'sample', frame })
         } else if (path === '/api/live') {
@@ -156,6 +183,7 @@ export async function startConsole({
       else reply(res, 400, { error })
     } finally {
       active = undefined
+      settled.resolve()
     }
   }
 
@@ -172,6 +200,7 @@ export async function startConsole({
   function close() {
     signal?.removeEventListener('abort', close)
     active?.abort()
+    workbench?.close()
     server.close()
     server.closeAllConnections()
   }

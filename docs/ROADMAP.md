@@ -11,10 +11,14 @@ This project builds a supervised, model-independent desktop assistant. Each mile
 | 0.5     | Native confirmation and input for Windows, macOS and Linux X11. Test on all three CI runners and exercise real applications on a disposable virtual display.                                                                |
 | 1.0     | Integrate the assistant, streaming, native tools and voice. Document and test installation, recovery, permissions, upgrade and developer APIs. Publish the verified source on GitHub with release notes.                    |
 
+## 1.1
+
+Use the default local agent console to configure a model and run a task in a dedicated browser or on Windows. A native grant can target one window or the primary desktop. See [automatic execution](AGENT.md) for limits.
+
 ## Boundaries
 
-- Default to the in-memory demo. Choose a live mode explicitly at startup.
-- Observation is time and frame limited. Every live input needs separate local confirmation.
+- Start the console idle. CLI and MCP default to the simulation.
+- Automatic tasks have explicit target selection, cancellation and time and call limits. The older control mode keeps per-input approval.
 - Keep the MCP server on stdio. The optional human interface listens on loopback only.
 - A model cannot set its own provider, change access mode, launch a shell tool or extend its step budget.
 - Exercise real input in disposable environments. Never report simulated checks as physical desktop tests.

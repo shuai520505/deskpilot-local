@@ -3,6 +3,9 @@
 // this process's own TextBox and refuse to act if another app has focus.
 using System;
 using System.Drawing;
+using System.Diagnostics;
+using System.Collections;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -23,6 +26,17 @@ static class WindowsFixture {
         if(Native.GetForegroundWindow()!=form.Handle ||
            Native.WindowFromPoint(point)!=editor.Handle)
             throw new Exception("Fixture is not in the foreground");
+    }
+
+    static int FindEditor(object observation) {
+        var type=observation.GetType();
+        var image=Convert.FromBase64String((string)type.GetProperty("data").GetValue(observation,null));
+        if(image.Length<100 || image[0]!=255 || image[1]!=216)throw new Exception("Expected window JPEG");
+        foreach(var el in (IEnumerable)type.GetProperty("elements").GetValue(observation,null)){
+            var kind=(string)el.GetType().GetProperty("kind").GetValue(el,null);
+            if(kind=="Edit")return (int)el.GetType().GetProperty("id").GetValue(el,null);
+        }
+        throw new Exception("No accessible editor on the fixture window");
     }
 
     static async void Exercise(object sender,EventArgs args) {
@@ -47,6 +61,42 @@ static class WindowsFixture {
             AssertTarget(point);
             await Task.Run(()=>Native.Type(" ",8));
             await ExpectText("A\u4e2d");
+            editor.Clear();
+            clicked=false;
+            var mine=WindowTarget.List().Single(w=>w.pid==Process.GetCurrentProcess().Id && w.title==form.Text);
+            using(var scoped=new WindowTarget(mine.window,mine.pid,mine.title)) {
+                int id=await Task.Run(()=>FindEditor(scoped.Inspect()));
+                AssertTarget(point);
+                await Task.Run(()=>scoped.Send("click",id,0,0,0,null,1,null,0));
+                await Task.Delay(200);
+                if(!clicked)throw new Exception("Window-scoped click not received");
+                await Task.Run(()=>scoped.Send("type_text",0,0,0,0,null,1,"Tea\u8336",0));
+                await ExpectText("Tea\u8336");
+                await Task.Run(()=>scoped.Inspect());
+                form.Left+=10;
+                try {
+                    await Task.Run(()=>scoped.Send("press",0,0,0,0,null,1,null,8));
+                    throw new Exception("A moved target must be rejected");
+                } catch(InvalidOperationException){}
+                await ExpectText("Tea\u8336");
+            }
+            // The VM is disposable. Keep the primary frame in memory and
+            // only touch a point verified to belong to our own TextBox.
+            point=editor.PointToScreen(new Point(38,24));
+            AssertTarget(point);
+            clicked=false;
+            using(var primary=WindowTarget.PrimaryScreen()){
+                var shot=await Task.Run(()=>primary.Inspect());
+                int w=(int)shot.GetType().GetProperty("width").GetValue(shot,null);
+                int h=(int)shot.GetType().GetProperty("height").GetValue(shot,null);
+                var display=Screen.PrimaryScreen.Bounds;
+                int x=point.X*w/display.Width;
+                int y=point.Y*h/display.Height;
+                AssertTarget(new Point((int)(x*(double)display.Width/w),(int)(y*(double)display.Height/h)));
+                await Task.Run(()=>primary.Send("click",0,x,y,0,"left",1,null,0));
+                await Task.Delay(200);
+                if(!clicked)throw new Exception("Primary-screen click not received");
+            }
             Console.WriteLine("verified");
             Environment.ExitCode=0;
         } catch(Exception ex) {
@@ -66,7 +116,7 @@ static class WindowsFixture {
             form.StartPosition=FormStartPosition.CenterScreen;
             form.TopMost=true;
             form.ClientSize=new Size(460,190);
-            editor=new TextBox {Multiline=true, Dock=DockStyle.Fill};
+            editor=new TextBox {Multiline=true, Dock=DockStyle.Fill, AccessibleName="Task"};
             editor.MouseClick += delegate {clicked=true;};
             form.Controls.Add(editor);
             form.Shown+=Exercise;

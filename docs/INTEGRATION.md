@@ -1,5 +1,7 @@
 # Integrate DeskPilot
 
+The [agent console](AGENT.md) is available to SDK users with `startConsole({mode:'agent'})`. The SDK default stays demo. Pass `headless:true` for managed browser tests on a machine with a supported headless browser. This does not grant any Windows desktop access. An MCP session cannot grant itself the console's automatic input permissions.
+
 ## MCP stdio
 
 Launch one server process per trusted client. The command is `node`, the first argument is the absolute path to `index.js`, and the next arguments select the stdio server and its access mode. Use this snippet in a host that supports stdio MCP servers.

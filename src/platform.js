@@ -39,6 +39,7 @@ async function build() {
         .map((f) => join(process.env.SystemRoot, 'Microsoft.NET', f, 'v4.0.30319', 'csc.exe'))
         .find(existsSync)
       if (!csc) throw Error()
+      const wpf = join(csc, '..', 'WPF')
       await exec(
         csc,
         [
@@ -48,7 +49,11 @@ async function build() {
           '/reference:System.Web.Extensions.dll',
           '/reference:System.Drawing.dll',
           '/reference:System.Windows.Forms.dll',
+          '/reference:' + join(wpf, 'WindowsBase.dll'),
+          '/reference:' + join(wpf, 'UIAutomationClient.dll'),
+          '/reference:' + join(wpf, 'UIAutomationTypes.dll'),
           source('Native.cs'),
+          source('WindowTarget.cs'),
           source('Windows.cs'),
         ],
         options,

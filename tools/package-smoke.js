@@ -68,8 +68,17 @@ try {
     '}',
     "if((await desktop()('screenshot')).width!==480) throw Error('Invalid demo screen')",
     '} finally {app.close()}',
+    "const agent=await startConsole({mode:'agent'})",
+    'try {',
+    "for(const path of ['/','/workbench.css','/workbench.js']) {",
+    'const resp=await fetch(agent.origin+path)',
+    'if(!resp.ok || !(await resp.text()).length)throw Error("Missing "+path)',
+    '}',
+    '} finally {agent.close()}',
   ].join('\n')
   node(['--input-type=module', '-e', code])
+  await access(join(root, 'native', 'WindowTarget.cs'))
+  await access(join(root, 'web', 'practice.html'))
   console.log(
     'Clean installation passed:',
     packed.filename,

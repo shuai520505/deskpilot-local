@@ -1,6 +1,8 @@
 # Local console
 
-Start with `npm start` in the repository. Open the complete private URL printed in the same terminal. The address changes with every launch. Ctrl+C in the terminal shuts down the server. A fixed port is optional, for example `node index.js ui demo 4242`.
+The default console is the [agent workspace](AGENT.md). It has an API key form and three targets. This page documents the separate display modes with manual approval.
+
+Start with `node index.js ui demo` in the repository. Open the complete private URL printed in the same terminal. The address changes with every launch. Ctrl+C in the terminal shuts down the server. A fixed port is optional, for example `node index.js ui demo 4242`.
 
 | Command                  | What happens                                                                            |
 | ------------------------ | --------------------------------------------------------------------------------------- |
@@ -37,7 +39,7 @@ Voice is optional and off at startup. Browser availability, installed languages,
 
 ## 中文快速上手
 
-运行 `npm start`，打开终端输出的完整本机链接。请勿分享带有访问令牌的链接。在模拟桌面中点“输入 你好，DeskPilot”，观察点击、输入和核对结果。相机用于单帧截图，连续预览持续 10 秒。点击右上角的语言按钮可切换中英文。
+运行 `npm start` 使用[模型自动操作工作台](AGENT.md)。要使用模拟桌面，请运行 `node index.js ui demo`，打开终端输出的完整本机链接。请勿分享带有访问令牌的链接。在模拟桌面中点“输入 你好，DeskPilot”，观察点击、输入和核对结果。相机用于单帧截图，连续预览持续 10 秒。点击右上角的语言按钮可切换中英文。
 
 语音默认只听写，最多 20 秒。勾选自动运行后，浏览器会在最多 60 秒内提交识别出的完整指令。可在聆听期间说“停止”，或随时在控制台按 Esc。浏览器或系统可能将语音和朗读的文字发送给外部服务。真实桌面中的输入仍需单独确认。
 

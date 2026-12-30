@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
@@ -17,10 +17,14 @@ execFileSync(compiler, [
   '/out:' + exe,
   '/reference:System.Drawing.dll',
   '/reference:System.Windows.Forms.dll',
+  ...['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(
+    (name) => '/reference:' + join(dirname(compiler), 'WPF', name + '.dll'),
+  ),
   join('native', 'Native.cs'),
+  join('native', 'WindowTarget.cs'),
   join('tools', 'WindowsFixture.cs'),
 ])
-const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 30000 })
+const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 60000 })
 const ended = once(child, 'exit')
 const reader = createInterface({ input: child.stdout })
 let verified = false
@@ -42,7 +46,9 @@ try {
   const [code] = await ended
   assert.equal(code, 0)
   assert.ok(verified)
-  console.log('Windows fixture capture, click, Unicode typing and Backspace verified')
+  console.log(
+    'Windows fixture capture, click, Unicode typing, focus guards and window-scoped input verified',
+  )
 } finally {
   if (child.exitCode === null) child.kill()
 }

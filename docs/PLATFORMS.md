@@ -1,5 +1,7 @@
 # Desktop adapters
 
+The [agent console](AGENT.md) uses Playwright Core with Chrome, Chromium or Edge. If needed run `npx playwright-core install chromium` from the checkout. Browser execution does not need the native capture binding. Windows automatic Window and Desktop sessions require .NET Framework with Windows Forms, WPF UI Automation assemblies and a regular interactive desktop. Window mode captures the client area. Desktop mode uses the entire primary display. Other platforms retain the supervised display adapters below.
+
 The offline demo needs Node.js 22 or newer. Native operation needs a graphical session and the optional node-screenshots package installed on that platform. Install dependencies on each computer. Do not copy node_modules across systems.
 
 Use `node index.js doctor` to load the capture binding and run the platform helper self-test. It does not enumerate windows, read pixels, send actions or contact a provider. No issues means these preliminary checks passed. You still need a visible, unlocked, authorized desktop.

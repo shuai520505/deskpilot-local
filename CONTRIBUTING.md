@@ -11,10 +11,13 @@ Use Node.js 22 or newer and install from the lockfile with `npm ci`. Keep unrela
 | npm run typecheck      | Compile the public SDK usage sample and its invalid-input checks                  |
 | npm test               | Run the Node tests, simulated task flows, provider fixtures and native self-check |
 | npm run test:package   | Pack, install and run the package outside the checkout                            |
+| npm run test:agent     | Test the agent console against an authenticated local model fixture in Chromium   |
 | npm run example:mcp    | Connect an independent MCP client to the offline demo                             |
 | npm run example:stream | Reconstruct a blinking cursor from incremental frames                             |
 
 For the browser flow, install Playwright in an isolated Python environment and run `python tools/ui_smoke.py --channel chrome` with Chrome installed. Alternatively install Playwright Chromium and omit the channel. The script removes model variables from the child process and injects a speech fixture. No microphone access is needed. To capture demo screenshots, append `--screenshots .local/screens`.
+
+The agent test needs Chrome, Edge or a Playwright browser installed with `npx playwright-core install chromium`. It follows a browser task through a second run, cancellation and disconnect. The fixture is deterministic and does not call any external model. To save screenshots of the console with dummy data, run `node tools/agent-smoke.js --screens`.
 
 ## Platform checks
 
