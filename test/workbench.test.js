@@ -216,6 +216,38 @@ test('a confirmed Windows edit click tells the model to enter missing text witho
     assert.ok(calls.every((c) => !('data' in c.shot)))
   }
 })
+test('the model cannot click the same populated Windows field again after typing', async () => {
+  const click = { action: 'click', id: 1 }
+  const entry = { action: 'type_text', text: 'Tea' }
+  for (const next of [1, 2]) {
+    const d = driver()
+    d.read = async () => ({
+      ...shot,
+      mode: 'window',
+      elements: [
+        {
+          id: 1,
+          kind: 'Edit',
+          name: 'Task',
+          focused: true,
+          value: d.sent.length >= 2 ? 'Tea' : '',
+        },
+        { id: 2, kind: 'Button', name: 'Add' },
+      ],
+    })
+    const after = { action: 'click', id: next }
+    const { calls, events } = await run([click, entry, after, done], {
+      driver: d,
+      options: { ...options, target: 'window' },
+    })
+    assert.deepEqual(d.sent, next === 1 ? [click, entry] : [click, entry, after])
+    assert.equal(
+      events.some((e) => e.type === 'verifying'),
+      next === 1,
+    )
+    assert.equal(Boolean(calls.at(-1).verification), next === 1)
+  }
+})
 test('repeated form submission is blocked and the final verifier cannot act', async () => {
   const d = driver({ ...shot, text: 'tea' })
   const { calls, events } = await run([batch, batch, done], { driver: d })

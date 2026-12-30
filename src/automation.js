@@ -214,6 +214,20 @@ export async function automate({ driver, provider, options, emit, signal }) {
         typed.has(d.text) &&
         (shot.text?.includes(d.text) || shot.elements.some((el) => el.value === d.text)),
     )
+    // A successful Windows entry changes the image, so an unchanged-frame
+    // check alone cannot detect a replay of the preceding field click.
+    const repeatedEdit =
+      target === 'window' &&
+      previous?.entered &&
+      first.action === 'click' &&
+      first.id &&
+      shot.elements.some(
+        (el) =>
+          el.id === first.id &&
+          el.kind === 'Edit' &&
+          el.focused &&
+          el.value?.includes(previous.entered),
+      )
     const cycle =
       recent.length >= 4 &&
       recent.at(-2) === signature &&
@@ -224,7 +238,7 @@ export async function automate({ driver, provider, options, emit, signal }) {
       first.x != null &&
       driver.pointEligible &&
       !(await interruptible(stop, () => driver.pointEligible(first)))
-    if (repeatedText || cycle || missedTarget) {
+    if (repeatedText || repeatedEdit || cycle || missedTarget) {
       // A small model can try to replay a complete form on a *changed* page.
       // A verification-only turn may report success or ask, never do more work.
       await publish({ type: 'verifying', step, ms, missedTarget: Boolean(missedTarget) })
@@ -260,7 +274,8 @@ export async function automate({ driver, provider, options, emit, signal }) {
       actions.length === 1 &&
       first.action === 'click' &&
       shot.elements.find((el) => el.kind === 'Edit' && el.id === first.id)
-    previous = { observed, signature, edit }
+    const entered = actions.at(-1).action === 'type_text' && actions.at(-1).text
+    previous = { observed, signature, edit, entered }
     recent.push(signature)
     for (const [index, action] of actions.entries()) {
       const detail = eventAction(action, shot)
