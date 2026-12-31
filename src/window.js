@@ -97,6 +97,14 @@ export async function openWindow(selected, settings, signal) {
         const frame = await pipe.request({ action: 'inspect' })
         checkSize(frame)
         if (!Array.isArray(frame.elements) || !frame.data) throw Error('Invalid window capture')
+        // The helper reads one extra character to distinguish an exact
+        // 240-character match from the same prefix in a longer document.
+        for (const el of frame.elements) {
+          if (el.kind === 'Edit' && el.value?.length > 240) {
+            el.value = el.value.slice(0, 240)
+            el.valueCut = true
+          }
+        }
         return { ...frame, mode: settings.target, mime: 'image/jpeg' }
       },
       async apply(action) {

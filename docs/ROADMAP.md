@@ -15,6 +15,10 @@ This project builds a supervised, model-independent desktop assistant. Each mile
 
 Use the default local agent console to configure a model and run a task in a dedicated browser or on Windows. A native grant can target one window or the primary desktop. See [automatic execution](AGENT.md) for limits.
 
+## 1.2
+
+Batch browser form edits, count model calls and stop when a local condition matches. Check observable evidence before reporting an edit as complete. Replan after a stale target without replaying an applied prefix. Exercise the same form one action at a time, in one batch and with a control replaced mid-batch using `npm run test:engine`.
+
 ## Boundaries
 
 - Start the console idle. CLI and MCP default to the simulation.

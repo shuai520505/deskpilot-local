@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Check observable results locally in the agent console. Choose an explicit finish condition for visible text, a list item, an editor or a checkbox. A match can save a model call. Unconfirmed claims show **Needs review**. Read-only questions block input.
+- Run up to six form actions per browser decision, including drop-down selections and setting checkboxes. Keep the final click or keypress last and validate each target before dispatch.
+- Re-observe after a stale browser target, an incomplete form or a premature success claim. Keep successful actions in context. Bound service retries and corrections by the original task budget.
+- Report actual model calls, input actions, batches and inference time. Reuse identical preview images and adapt the settling delay to page changes.
+- Allow up to 120 seconds for local CPU inference in the agent console. Remote requests and connection probes retain a 45-second limit. The five-minute task deadline and stop controls still apply.
+- Keep the existing CLI, MCP and supervised modes. These completion checks apply to the agent console.
+
 ## 1.1.0
 
 - Open a model connection form from `npm start`. Test an API key, use an OpenAI-compatible, Responses or Anthropic endpoint, and clear the connection without editing a file. The original offline lesson remains available with `node index.js ui demo`.

@@ -35,6 +35,8 @@ jobs:
       - run: npm test
       - if: runner.os == 'Windows'
         run: npm run test:agent
+      - if: runner.os == 'Windows'
+        run: npm run test:engine
       - if: runner.os == 'Linux'
         run: npm run test:package
       - if: runner.os == 'Windows'

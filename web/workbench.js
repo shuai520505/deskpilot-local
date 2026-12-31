@@ -33,6 +33,18 @@ const copy = {
   vision: ['同时发送截图给视觉模型', 'Include screenshots for vision models'],
   limit: ['模型调用上限', 'Max model calls'],
   task: ['你希望模型做什么？', 'What should the model do?'],
+  finishWhen: ['完成条件', 'Finish when'],
+  goalAuto: ['自动核对', 'Automatic check'],
+  goalText: ['出现指定文字', 'Text appears'],
+  goalItem: ['列表中有一条匹配项', 'One matching list item'],
+  goalField: ['输入框的值等于', 'Field equals'],
+  goalChecked: ['复选框已勾选', 'Checkbox selected'],
+  goalUnchecked: ['复选框未勾选', 'Checkbox cleared'],
+  goalRead: ['只读问答', 'Read only'],
+  fieldName: ['输入框名称（可选）', 'Field name (optional)'],
+  check: ['设置勾选状态', 'Set checkbox'],
+  answer: ['只读回答', 'Answer'],
+  unverified: ['待核实', 'Needs review'],
   example: ['填入示例', 'Use example'],
   run: ['开始执行', 'Run task'],
   voice: ['语音', 'Dictate'],
@@ -190,12 +202,16 @@ let info,
   phase = 'idle',
   timer,
   started,
+  exampleGoal = false,
   actions = 0,
   calls = 0,
   failed = false
 const voice = voiceSession({
   transcript(s) {
-    if (!job) $('task').value = s
+    if (!job) {
+      $('task').value = s
+      clearExampleGoal()
+    }
   },
   command() {},
   stop: cancel,
@@ -282,10 +298,58 @@ function localKey() {
   $('api-key').required = !local
   $('api-key').placeholder = local ? t('localKey') : 'sk-…'
 }
+function configureGoal(available) {
+  $('goal-settings').disabled = !available
+  for (const option of $('goal-kind').options) {
+    option.disabled =
+      (mode === 'desktop' && !['auto', 'read'].includes(option.value)) ||
+      (option.value === 'item' && mode !== 'browser')
+  }
+  const kind = $('goal-kind').value
+  const needsValue = !['auto', 'read'].includes(kind)
+  $('goal-fields').hidden = !needsValue
+  $('goal-value').disabled = !needsValue
+  $('goal-value').required = needsValue
+  $('name-wrap').hidden = kind !== 'field'
+  $('goal-name').disabled = kind !== 'field'
+  $('value-label').textContent =
+    kind === 'field'
+      ? tr('预期的完整值', 'Exact value')
+      : kind === 'item'
+        ? tr('列表项的完整文字', 'Exact item text')
+        : kind === 'text'
+          ? tr('需要出现的文字', 'Expected visible text')
+          : tr('复选框的完整名称', 'Exact checkbox name')
+  $('goal-note').textContent =
+    kind === 'auto'
+      ? mode === 'desktop'
+        ? tr('主屏仅提供截图，结果需人工核实。', 'You will need to verify the desktop image.')
+        : tr(
+            '按界面变化核对，证据不足时提示你检查。',
+            'Check the result locally. Unclear results need review.',
+          )
+      : kind === 'read'
+        ? tr('只回答问题，禁止模型点击或输入。', 'Answer without clicking or typing.')
+        : tr(
+            '在本机核对，满足条件就停止。请把操作要求也写进任务。',
+            'Checked locally. Stops on a match. Include the action in the task.',
+          )
+}
+function resetGoal() {
+  exampleGoal = false
+  $('goal-kind').value = 'auto'
+  $('goal-value').value = $('goal-name').value = ''
+}
+function clearExampleGoal() {
+  if (!exampleGoal) return
+  resetGoal()
+  controls()
+}
 function controls() {
   const busy = Boolean(job)
   const available = Boolean(info && !busy)
   const model = info?.provider
+  configureGoal(available)
   const needsWindow = mode === 'window' && !$('window-id').value
   $('configure').hidden = Boolean(model && !editing)
   $('connected').hidden = !$('configure').hidden
@@ -328,9 +392,11 @@ function controls() {
   $('stage').textContent = t(phase === 'idle' && model && !editing ? 'ready' : phase)
   $('stage').dataset.state = busy
     ? 'busy'
-    : phase === 'done' || (model && phase === 'idle')
-      ? 'good'
-      : ''
+    : ['unverified', 'ask', 'limitHit'].includes(phase)
+      ? 'busy'
+      : phase === 'done' || (model && phase === 'idle')
+        ? 'good'
+        : ''
   $('scope').textContent =
     mode === 'browser'
       ? tr(
@@ -483,6 +549,7 @@ function changeSession(kind) {
     info = await (await request(kind, {}, signal)).json()
     if (kind === 'disconnect') {
       editing = false
+      resetGoal()
       clear()
       $('api-key').value = ''
     }
@@ -504,6 +571,7 @@ function loadWindows() {
 function setMode(next) {
   if (next === mode || job) return
   mode = next
+  resetGoal()
   clear()
   if (mode === 'window') loadWindows()
 }
@@ -512,10 +580,24 @@ $('window').onclick = () => setMode('window')
 $('desktop').onclick = () => setMode('desktop')
 $('reload').onclick = loadWindows
 for (const id of ['vision', 'window-id', 'resume']) $(id).onchange = controls
+$('task').oninput = $('url').oninput = clearExampleGoal
+$('goal-value').oninput = () => {
+  exampleGoal = false
+}
+$('goal-kind').onchange = () => {
+  exampleGoal = false
+  $('goal-value').value = $('goal-name').value = ''
+  controls()
+  if (!$('goal-value').disabled) $('goal-value').focus()
+}
 $('example').onclick = () => {
+  resetGoal()
   if (mode === 'browser') {
     $('resume').checked = false
     $('url').value = ''
+    $('goal-kind').value = 'item'
+    $('goal-value').value = tr('买茶', 'Buy tea')
+    exampleGoal = true
     $('task').value = tr(
       '在新任务输入框填入“买茶”，点击添加。清单中出现“买茶”后报告完成。',
       'Fill the New task field with Buy tea, then click Add. Once the task Buy tea is listed, say done.',
@@ -558,6 +640,10 @@ $('help').onclick = () =>
         '3. Specify the task and finish condition. Actions run automatically for up to five minutes. Avoid sensitive accounts, purchases or publishing. Esc stops from the console. F8 stops Windows control.',
       ),
       tr(
+        '4. 指定完成条件后，程序每次观察时都会在本机核对，已满足时不调用模型。自动核对仅覆盖部分简单操作。“待核实”表示没有足够证据，请查看实际画面。',
+        '4. An explicit condition is checked locally at each observation. An initial match needs no inference. Automatic checks cover simple edits. Inspect the application whenever a result needs review.',
+      ),
+      tr(
         '会话密钥保留至断开或关闭服务。断开、更换模型或开始新浏览器会话会关闭旧的独立浏览器。',
         'The key stays in memory until you disconnect or stop the server. Disconnecting, replacing a model or starting a new session closes the previous browser.',
       ),
@@ -574,11 +660,49 @@ $('enlarged').onclose = () => $('large-frame').removeAttribute('src')
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') cancel()
 })
+function resultText(e) {
+  if (e.type === 'limit') return t('more')
+  if (e.type === 'done') {
+    const proof = {
+      text: tr('已找到指定文字', 'Expected text found'),
+      item: tr('已核对列表中有一条匹配项', 'Exactly one matching list item'),
+      field: tr('已读回并核对输入框的值', 'Field value read back and matched'),
+      checked: tr('已确认复选框已勾选', 'Checkbox is selected'),
+      unchecked: tr('已确认复选框未勾选', 'Checkbox is clear'),
+    }[e.proof]
+    log(proof)
+    if (e.already) return tr('条件已满足，无需操作。', 'Condition already met. No input needed.')
+    return e.message || proof
+  }
+  if (e.type === 'unverified') {
+    const reason = {
+      'no-action': tr(
+        '没有执行操作，也没有确认目标已经达成。',
+        'No action was taken and the result is unconfirmed.',
+      ),
+      'no-proof': tr(
+        '无法从界面确认结果，请检查实际应用。',
+        'Could not confirm the result. Check the application.',
+      ),
+      condition: tr('没有观察到指定的完成条件。', 'The requested condition was not observed.'),
+      visual: tr(
+        '主屏只有图像，请查看实际画面核实结果。',
+        'Inspect the primary display to check this result.',
+      ),
+      'read-only': tr('只读模式已拦截模型的操作请求。', 'Input was blocked in read-only mode.'),
+    }[e.reason]
+    return (
+      reason +
+      (e.report ? '\n' + tr('模型回复（未核实） · ', 'Unverified model reply · ') + e.report : '')
+    )
+  }
+  return e.message
+}
 function progress(e) {
   const { type, step, action } = e
   if (step) {
-    calls = step
-    $('counter').textContent = step + ' / ' + $('limit').value
+    calls = e.calls ?? step
+    $('counter').textContent = calls + ' / ' + $('limit').value
   }
   if (type === 'starting') {
     phase = 'starting'
@@ -593,11 +717,13 @@ function progress(e) {
   } else if (type === 'observing') phase = 'reading'
   else if (type === 'frame') {
     const shot = e.shot
-    const src = 'data:' + shot.mime + ';base64,' + shot.data
-    $('empty').hidden = true
-    $('frame').hidden = false
-    $('frame').src = src
-    if ($('enlarged').open) $('large-frame').src = src
+    if (!e.unchanged) {
+      const src = 'data:' + shot.mime + ';base64,' + shot.data
+      $('empty').hidden = true
+      $('frame').hidden = false
+      $('frame').src = src
+      if ($('enlarged').open) $('large-frame').src = src
+    }
     $('frame-status').classList.add('active')
     $('metrics').textContent =
       shot.width + ' × ' + shot.height + ' · ' + e.elements + tr(' 个控件', ' controls')
@@ -615,37 +741,63 @@ function progress(e) {
             'Blocked a repeated action. Checking the result without input.',
           ),
     )
-  } else if (type === 'invalid') log(t('invalid'))
-  else if (type === 'incomplete')
-    log(
-      tr(
+  } else if (type === 'recovery') {
+    phase = 'reading'
+    const why = {
+      invalid: t('invalid'),
+      early: tr('模型提前报告完成，正在重新观察。', 'Early completion claim. Checking again.'),
+      busy: tr('模型服务暂时繁忙，稍后重试。', 'Provider busy. Retrying shortly.'),
+      stale: tr(
+        '操作前目标已改变，重新识别剩余步骤。',
+        'Target changed before input. Replanning remaining steps.',
+      ),
+      incomplete: tr(
         '表单未填完整，已阻止提交并提醒模型补填。',
         'Submission blocked. Asked the model to complete the form.',
       ),
-    )
-  else if (type === 'proposal') {
+    }[e.reason]
+    log(why, tr('恢复 ', 'Recovery ') + e.attempt + ' / 2')
+  } else if (type === 'proposal') {
     phase = 'running'
+  } else if (type === 'applied') {
     const what =
       e.target ??
       (e.x != null ? '(' + e.x + ', ' + e.y + ')' : e.ms && action === 'wait' ? e.ms + ' ms' : '')
-    const extra = e.characters
-      ? ' · ' + e.characters + tr(' 字符', ' chars')
-      : e.key
-        ? ' · ' + e.key
-        : e.amount
-          ? ' · ' + e.amount
-          : ''
+    const extra =
+      action === 'check'
+        ? e.checked
+          ? tr(' · 勾选', ' · on')
+          : tr(' · 取消勾选', ' · off')
+        : e.characters
+          ? ' · ' + e.characters + tr(' 字符', ' chars')
+          : e.key
+            ? ' · ' + e.key
+            : e.amount
+              ? ' · ' + e.amount
+              : ''
     log(t(action) + ' ' + what + extra, e.modelMs != null ? e.modelMs + ' ms' : '')
-  } else if (type === 'applied') {
-    actions++
+    if (action !== 'wait') actions++
     $('counter').textContent =
       calls + ' / ' + $('limit').value + ' · ' + actions + tr(' 步', ' actions')
-  } else if (['done', 'ask', 'limit'].includes(type)) {
+  } else if (['done', 'answer', 'unverified', 'ask', 'limit'].includes(type)) {
     phase = type === 'limit' ? 'limitHit' : type
     $('result').hidden = false
-    $('result').classList.toggle('warn', type !== 'done')
-    $('result').textContent = type === 'limit' ? t('more') : e.message
-    log(t(phase) + ' · ' + actions + tr(' 步', ' actions'), e.ms + ' ms')
+    $('result').classList.toggle('warn', !['done', 'answer'].includes(type))
+    $('result').textContent = resultText(e)
+    $('counter').textContent = calls + ' / ' + $('limit').value + tr(' 次调用', ' calls')
+    const batch = e.batches
+      ? ' · ' + e.batches + tr(' 批', e.batches === 1 ? ' batch' : ' batches')
+      : ''
+    const recovered = e.recoveries ? ' · ' + tr('恢复 ', 'Recoveries ') + e.recoveries : ''
+    log(
+      t(phase) +
+        ' · ' +
+        e.actions +
+        tr(' 步', e.actions === 1 ? ' action' : ' actions') +
+        batch +
+        recovered,
+      tr('模型 ', 'Model ') + (e.modelMs / 1000).toFixed(1) + ' s',
+    )
   }
   controls()
 }
@@ -684,8 +836,19 @@ $('composer').onsubmit = (e) => {
     .value.trim()
     .replace(/[\r\n\t]+/g, ' ')
   if (!task) return
+  const goal = { kind: $('goal-kind').value }
+  if (!['auto', 'read'].includes(goal.kind)) {
+    goal.value = $('goal-value').value
+    if (!goal.value.trim()) {
+      $('goal-value').focus()
+      return warn(tr('请填写要核对的内容。', 'Enter the value to check.'))
+    }
+    if (goal.kind === 'field' && $('goal-name').value.trim())
+      goal.name = $('goal-name').value.trim()
+  }
   const options = {
     task,
+    goal,
     target: mode,
     resume,
     startUrl: web && !resume ? $('url').value.trim() : '',

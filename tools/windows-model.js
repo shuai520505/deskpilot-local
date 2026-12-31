@@ -11,6 +11,45 @@ import assert from 'node:assert/strict'
 import { helperEnvironment } from '../src/platform.js'
 import { connectModel } from '../src/model-settings.js'
 import { automate } from '../src/automation.js'
+import { openBrowser } from '../src/browser.js'
+
+async function verifyBrowser(provider, signal) {
+  const driver = await openBrowser({ headless: true, signal })
+  const applied = []
+  let final
+  try {
+    const result = await automate({
+      driver,
+      provider: {
+        plan(context, stop) {
+          assert.equal(context.shot.url, 'practice')
+          assert.ok(!('data' in context.shot))
+          return provider.plan(context, stop)
+        },
+      },
+      options: {
+        task: '在新任务输入框填入“买茶”，点击添加。清单中出现“买茶”后报告完成。',
+        goal: { kind: 'item', value: '买茶' },
+        target: 'browser',
+        revision: 'ci',
+        vision: false,
+        limit: 6,
+      },
+      signal,
+      emit: async (event) => {
+        if (event.type === 'applied') applied.push(event.action)
+        final = event
+      },
+    })
+    assert.equal(result, 'done')
+    assert.equal(final.proof, 'item')
+    assert.deepEqual(applied, ['fill', 'click'])
+    assert.deepEqual((await driver.read()).items, ['买茶'])
+    console.log('Qwen3.5-0.8B browser fill and click verified, one item, calls', final.calls)
+  } finally {
+    await driver.close()
+  }
+}
 
 export async function runModel(send) {
   assert.equal(process.env.GITHUB_ACTIONS, 'true')
@@ -112,6 +151,7 @@ export async function runModel(send) {
     assert.deepEqual(actions, ['click', 'type_text'])
     assert.equal(value, 'Tea')
     console.log('The local model clicked the Windows editor, entered Tea, and observed the result.')
+    await verifyBrowser(provider, signal)
   } finally {
     if (child?.pid && child.exitCode === null) child.kill()
     await unlink(file)

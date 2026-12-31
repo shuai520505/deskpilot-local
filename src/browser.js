@@ -5,6 +5,8 @@ import { chromium } from 'playwright-core'
 import { PNG } from 'pngjs'
 import { changedTarget } from './live.js'
 import { helperEnvironment } from './platform.js'
+import { BeforeInputError } from './recovery.js'
+import { launchManaged, closeBrowser } from './browser-process.js'
 
 const practice = 'https://deskpilot.invalid/practice'
 const viewport = { width: 1280, height: 800 }
@@ -54,21 +56,26 @@ export function webAddress(input) {
   return url.href
 }
 
-export async function launchBrowser({ headless = false } = {}) {
+export async function launchBrowser({ headless = false, signal } = {}) {
   const channels = headless ? [undefined, 'chrome', 'msedge'] : ['chrome', undefined, 'msedge']
   for (const channel of channels) {
     try {
-      return await chromium.launch({
-        headless,
-        channel,
-        chromiumSandbox: true,
-        env: helperEnvironment(),
-        timeout: 60000,
-        handleSIGINT: false,
-        handleSIGTERM: false,
-        handleSIGHUP: false,
-      })
+      return await launchManaged(
+        chromium,
+        {
+          headless,
+          channel,
+          chromiumSandbox: true,
+          env: helperEnvironment(),
+          timeout: 60000,
+          handleSIGINT: false,
+          handleSIGTERM: false,
+          handleSIGHUP: false,
+        },
+        signal,
+      )
     } catch {
+      signal?.throwIfAborted()
       /* Try another installed channel without exposing local paths. */
     }
   }
@@ -87,6 +94,7 @@ function observePage() {
       .slice(0, n)
   const refs = []
   const elements = []
+  const forms = new Map()
   const selector =
     'input, textarea, select, a[href], button, summary, [contenteditable="true"], [role="button"], [role="link"], [role="textbox"], [role="checkbox"], [role="tab"], [role="combobox"], [role="menuitem"]'
   const candidates = document.querySelectorAll(selector)
@@ -108,7 +116,12 @@ function observePage() {
     )
       continue
     const css = getComputedStyle(el)
-    if (css.visibility !== 'visible' || css.opacity === '0' || css.pointerEvents === 'none')
+    if (
+      css.visibility !== 'visible' ||
+      css.opacity === '0' ||
+      css.pointerEvents === 'none' ||
+      (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+    )
       continue
     const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2
     const y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2
@@ -118,14 +131,21 @@ function observePage() {
       el.getAttribute('aria-label') ||
         el.labels?.[0]?.innerText ||
         el.placeholder ||
-        el.innerText ||
+        (!el.isContentEditable && !el.matches('textarea,select') && el.innerText) ||
         el.title ||
         el.name ||
         el.getAttribute('alt') ||
         el.querySelector('img')?.alt ||
-        el.value,
+        (el.matches('input[type=button],input[type=submit],input[type=reset]') ? el.value : ''),
     )
     const item = { id: refs.length + 1, kind, name }
+    if (el.form) {
+      if (!forms.has(el.form)) forms.set(el.form, forms.size + 1)
+      item.form = forms.get(el.form)
+    }
+    if (el.isContentEditable) item.editable = true
+    else if (el.readOnly || (kind === 'textbox' && !el.matches('input,textarea')))
+      item.editable = false
     if (el.matches('input:required:invalid,textarea:required:invalid,select:required:invalid'))
       item.needsInput = true
     if (el.form && el.matches('button,input') && ['submit', 'image'].includes(el.type)) {
@@ -133,17 +153,34 @@ function observePage() {
       if (!el.formNoValidate && !el.form.noValidate && el.form.matches(':invalid'))
         item.formInvalid = true
     }
-    if (el.matches('input,textarea,select') && el.value) item.value = clean(el.value, 180)
+    const current = el.isContentEditable
+      ? el.innerText
+      : el.matches('input,textarea,select')
+        ? el.value
+        : ''
+    if (current) {
+      item.value = current.slice(0, 240)
+      if (current.length > 240) item.valueCut = true
+    }
     if (el.matches('input[type=checkbox],input[type=radio]')) item.checked = el.checked
+    else if (kind === 'checkbox' && ['true', 'false'].includes(el.getAttribute('aria-checked'))) {
+      item.checked = el.getAttribute('aria-checked') === 'true'
+      item.nativeCheckbox = false
+    }
     if (el.localName === 'select')
       item.options = Array.from(el.options)
+        .filter(
+          (o) =>
+            !o.matches(':disabled') && !o.closest('optgroup[disabled]') && o.label.length <= 120,
+        )
         .slice(0, 25)
-        .map((o) => clean(o.label, 60))
+        .map((o) => o.label)
     if (el === document.activeElement) item.focused = true
     refs.push(el)
     elements.push(item)
   }
   const lines = []
+  const rows = new Map()
   if (document.body) {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     const range = document.createRange()
@@ -157,7 +194,9 @@ function observePage() {
       const text = clean(node.textContent, 450)
       if (
         !text ||
-        node.parentElement?.closest('script,style,noscript,select,[hidden],[aria-hidden=true]')
+        node.parentElement?.closest(
+          'script,style,noscript,select,textarea,[contenteditable="true"],[hidden],[aria-hidden=true]',
+        )
       )
         continue
       range.selectNodeContents(node)
@@ -171,16 +210,33 @@ function observePage() {
         r.left >= innerWidth
       )
         continue
-      if (getComputedStyle(node.parentElement).visibility !== 'visible') continue
+      const parent = node.parentElement
+      if (
+        !parent ||
+        getComputedStyle(parent).visibility !== 'visible' ||
+        (parent.checkVisibility &&
+          !parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      )
+        continue
+      const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2
+      const y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2
+      if (!parent.contains(document.elementFromPoint(x, y))) continue
       lines.push(text)
+      const row = parent.closest('li,[role="listitem"],tr,[role="row"]')
+      if (row && !parent.closest('button,[role="button"]')) {
+        if (!rows.has(row)) rows.set(row, [])
+        rows.get(row).push(text)
+      }
       size += text.length
     }
   }
   return {
     refs,
+    forms: [...forms.keys()],
     state: {
       title: clean(document.title, 140),
       text: lines.join(' ').slice(0, 4000),
+      items: Array.from(rows.values(), (parts) => parts.join(' ')).slice(0, 100),
       elements,
       scrollY: Math.round(scrollY),
       canScrollDown: scrollY + innerHeight < document.documentElement.scrollHeight - 2,
@@ -190,27 +246,47 @@ function observePage() {
 
 async function inspect(page) {
   const bundle = await page.evaluateHandle(observePage)
-  let refs
+  let refs, forms
   try {
     const state = await bundle.evaluate((b) => b.state)
     refs = await bundle.getProperty('refs')
+    forms = await bundle.getProperty('forms')
     const handles = await refs.getProperties()
-    return { state, handles }
+    return { state, handles, forms: await forms.getProperties() }
   } finally {
     await refs?.dispose()
+    await forms?.dispose()
     await bundle.dispose()
   }
 }
 
 const keys = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' }
-async function usable(handle, expected, action) {
+async function usable(handle, expected, action, form) {
   const activation =
     action.action === 'click' || (action.action === 'press' && action.key === 'Enter')
   const status = await handle.evaluate(
-    (el, { expected, activation }) => {
+    (el, { expected, activation, op, labelToSelect, form }) => {
       if (
         !el.isConnected ||
-        el.matches(':disabled,[aria-disabled=true],[type=password],[type=file],[type=hidden]')
+        (el.form ?? null) !== form ||
+        el.matches(':disabled,[aria-disabled=true],[type=password],[type=file],[type=hidden]') ||
+        el.closest('[inert],[hidden],[aria-hidden=true]') ||
+        (el.checkVisibility &&
+          !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      )
+        return false
+      if (op === 'fill' && (el.readOnly || !(el.matches('input,textarea') || el.isContentEditable)))
+        return false
+      if (op === 'check' && !el.matches('input[type=checkbox]')) return false
+      if (
+        op === 'select' &&
+        (el.localName !== 'select' ||
+          Array.from(el.options).filter(
+            (o) =>
+              o.label === labelToSelect &&
+              !o.matches(':disabled') &&
+              !o.closest('optgroup[disabled]'),
+          ).length !== 1)
       )
         return false
       // A batch may fill fields before activating a button. Check validity at
@@ -231,12 +307,12 @@ async function usable(handle, expected, action) {
         el.getAttribute('aria-label') ||
         el.labels?.[0]?.innerText ||
         el.placeholder ||
-        el.innerText ||
+        (!el.isContentEditable && !el.matches('textarea,select') && el.innerText) ||
         el.title ||
         el.name ||
         el.getAttribute('alt') ||
         el.querySelector('img')?.alt ||
-        el.value
+        (el.matches('input[type=button],input[type=submit],input[type=reset]') ? el.value : '')
       const kind = el.localName === 'input' ? el.type : el.getAttribute('role') || el.localName
       return (
         expected.kind === kind &&
@@ -246,10 +322,9 @@ async function usable(handle, expected, action) {
           .slice(0, 120) === expected.name
       )
     },
-    { expected, activation },
+    { expected, activation, op: action.action, labelToSelect: action.label, form: form ?? null },
   )
-  if (status === 'incomplete')
-    throw Error('Complete the required fields before submitting this form.')
+  if (status === 'incomplete') throw new BeforeInputError('incomplete')
   return status
 }
 
@@ -261,19 +336,9 @@ export async function openBrowser({
 } = {}) {
   signal?.throwIfAborted()
   const address = startUrl ? webAddress(startUrl) : practice
-  const browser = await launch({ headless })
+  const browser = await launch({ headless, signal })
   const ended = new AbortController()
-  let closing
-  function close() {
-    // Windows can keep a dead Chromium process handle around. Let Playwright
-    // reap it in the background without holding the UI's Stop response.
-    if (!closing)
-      closing = Promise.race([
-        browser.close().catch(() => {}),
-        delay(2500, undefined, { ref: false }),
-      ])
-    return closing
-  }
+  const close = () => closeBrowser(browser)
   const abort = () => close()
   function fail(message) {
     if (!ended.signal.aborted) ended.abort(Error(message))
@@ -304,7 +369,7 @@ export async function openBrowser({
       }
       return route.continue()
     })
-    let page, observedPage, observedUrl, elements, handles, capture
+    let page, observedPage, observedUrl, elements, handles, forms, capture
     context.on('page', (p) => {
       page = p
       p.on('close', () => {
@@ -341,13 +406,15 @@ export async function openBrowser({
     function ensure() {
       signal?.throwIfAborted()
       ended.signal.throwIfAborted()
-      if (!page || page !== observedPage || observedUrl !== page.url())
-        throw Error('The page changed. Start a fresh task.')
+      if (!page || page !== observedPage || observedUrl !== page.url()) throw new BeforeInputError()
     }
     async function read(vision = false) {
       signal?.throwIfAborted()
       ended.signal.throwIfAborted()
-      if (handles) await Promise.all([...handles.values()].map((h) => h.dispose().catch(() => {})))
+      if (handles)
+        await Promise.all(
+          [...handles.values(), ...forms.values()].map((h) => h.dispose().catch(() => {})),
+        )
       observedPage = page
       await page.waitForLoadState('domcontentloaded', { timeout: 12000 })
       observedUrl = page.url()
@@ -357,6 +424,7 @@ export async function openBrowser({
           : webAddress(observedUrl).split(/[?#]/)[0].slice(0, 250)
       const snapshot = await inspect(page)
       handles = snapshot.handles
+      forms = snapshot.forms
       elements = snapshot.state.elements
       capture = await capturePage(vision)
       ensure()
@@ -392,14 +460,57 @@ export async function openBrowser({
       ensure()
       return valid
     }
+    // Give reactive pages one short quiet period. Busy animations and background
+    // tabs cannot hold up the next observation indefinitely.
+    async function settle(stop) {
+      stop.throwIfAborted()
+      const current = page
+      if (!current || current.isClosed()) return
+      const quiet = current
+        .evaluate(
+          () =>
+            new Promise((resolve) => {
+              let timer
+              const observer = new MutationObserver(reset)
+              const deadline = setTimeout(finish, 320)
+              function finish() {
+                clearTimeout(timer)
+                clearTimeout(deadline)
+                observer.disconnect()
+                resolve()
+              }
+              function reset() {
+                clearTimeout(timer)
+                timer = setTimeout(finish, 50)
+              }
+              observer.observe(document, {
+                childList: true,
+                attributes: true,
+                characterData: true,
+                subtree: true,
+              })
+              reset()
+            }),
+        )
+        .catch(() => {})
+      await Promise.race([quiet, delay(400, undefined, { signal: stop, ref: false })])
+      stop.throwIfAborted()
+    }
     async function apply(d, actionSignal) {
       actionSignal?.throwIfAborted()
       ensure()
       let handle
       if (d.id !== undefined) {
         handle = handles?.get(String(d.id - 1))?.asElement()
-        if (!handle || !(await usable(handle, elements[d.id - 1], d)))
-          throw Error('Browser target changed')
+        const expected = elements?.[d.id - 1]
+        const form = expected?.form && forms.get(String(expected.form - 1))
+        if (
+          !handle ||
+          !expected ||
+          (expected.form && !form) ||
+          !(await usable(handle, expected, d, form))
+        )
+          throw new BeforeInputError()
         ensure()
         actionSignal?.throwIfAborted()
       }
@@ -409,6 +520,9 @@ export async function openBrowser({
           break
         case 'select':
           await handle.selectOption({ label: d.label })
+          break
+        case 'check':
+          await handle.setChecked(d.checked)
           break
         case 'press':
           await handle.press(keys[d.key] ?? d.key)
@@ -421,7 +535,7 @@ export async function openBrowser({
               !current.equals(capture) &&
               changedTarget(PNG.sync.read(capture), PNG.sync.read(current), d)
             )
-              throw Error('Browser target changed')
+              throw new BeforeInputError()
             if (!(await pointEligible(d))) throw Error('Protected field')
             ensure()
             actionSignal?.throwIfAborted()
@@ -443,7 +557,9 @@ export async function openBrowser({
     }
     return {
       read,
+      recheck: read,
       apply,
+      settle,
       pointEligible,
       signal: ended.signal,
       close,

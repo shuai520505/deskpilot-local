@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchBrowser } from '../src/browser.js'
+import { closeBrowser } from '../src/browser-process.js'
 import { startConsole } from '../src/console.js'
 
 // CI uses an authenticated loopback fixture. A caller can also inject a real
@@ -74,6 +75,8 @@ export async function exercise(settings, { screens, visible = false } = {}) {
     assert.equal(leaked, false)
     console.log('Connection, locale and private key handling passed')
     await el('example').click()
+    assert.equal(await el('goal-kind').inputValue(), 'item')
+    assert.equal(await el('goal-value').inputValue(), 'Buy tea')
     await el('run').click()
     await page.locator('#result:visible,#notice:visible').first().waitFor({ timeout: 280000 })
     assert.equal(await el('notice').textContent(), '')
@@ -81,6 +84,8 @@ export async function exercise(settings, { screens, visible = false } = {}) {
     assert.match(report, /Fill/)
     assert.match(report, /Click/)
     assert.match(report, /Completed/)
+    assert.match(report, /Exactly one matching list item/)
+    if (settings.model === 'fixture') assert.match(await el('counter').textContent(), /^2 \/ /)
     assert.ok(await el('frame').isVisible())
     await el('release').waitFor()
     await page.waitForFunction(() => !document.getElementById('language').disabled)
@@ -90,11 +95,42 @@ export async function exercise(settings, { screens, visible = false } = {}) {
     if (settings.model === 'fixture') {
       await el('resume').check()
       await el('task').fill('Check the item')
+      assert.equal(await el('goal-kind').inputValue(), 'auto')
+      assert.equal(await el('goal-value').inputValue(), '')
       await el('run').click()
       await page.locator('#result:visible,#notice:visible').first().waitFor({ timeout: 60000 })
       assert.equal(await el('notice').textContent(), '')
       assert.equal(await el('result').textContent(), 'Checked')
       await page.waitForFunction(() => !document.getElementById('run').disabled)
+      async function runAgain(task, stage) {
+        await el('task').fill(task)
+        await el('run').click()
+        await page.waitForFunction(
+          (value) =>
+            document.getElementById('stage').textContent === value &&
+            !document.getElementById('run').disabled,
+          stage,
+        )
+        assert.equal(await el('notice').textContent(), '')
+      }
+      await el('goal-kind').selectOption('item')
+      await el('goal-value').fill('Buy tea')
+      await runAgain('Check the current list', '已完成')
+      assert.match(await el('counter').textContent(), /^0 \/ /)
+      assert.match(await el('result').textContent(), /条件已满足/)
+      await el('goal-kind').selectOption('text')
+      await el('goal-value').fill('Local-only target')
+      await runAgain('Report a premature claim', '待核实')
+      assert.match(await el('result').textContent(), /没有观察到/)
+      await el('goal-kind').selectOption('read')
+      await runAgain('Read the item', '只读回答')
+      assert.equal(await el('result').textContent(), 'Buy tea')
+      await runAgain('Attempt input in read mode', '待核实')
+      assert.match(await el('result').textContent(), /只读模式/)
+      await el('goal-kind').selectOption('auto')
+      console.log(
+        'Local finish condition, unverified claim, read-only answer and blocked input passed',
+      )
       await el('task').fill('Pause until stopped')
       await el('run').click()
       await page.waitForFunction(
@@ -115,7 +151,7 @@ export async function exercise(settings, { screens, visible = false } = {}) {
     console.log('Browser task verified through the console:', report.split('\n').slice(-6))
   } finally {
     app.close()
-    await browser?.close()
+    await closeBrowser(browser)
   }
 }
 
@@ -144,14 +180,19 @@ async function fixture() {
         .slice('Current screen: '.length),
     )
     const item = shot.elements.find((el) => el.kind === 'checkbox' && el.name.includes('Buy tea'))
+    assert.ok(!input.includes('Local-only target'))
+    if (input.includes('Report a premature claim'))
+      return reply({ action: 'done', message: 'All done' })
+    if (input.includes('Read the item')) return reply({ action: 'done', message: 'Buy tea' })
+    if (input.includes('Attempt input in read mode')) return reply({ action: 'click', id: item.id })
     if (input.includes('Pause until stopped')) return
     if (input.includes('Check the item')) {
+      state.verified = Boolean(item)
       if (!item.checked) return reply({ action: 'click', id: item.id })
       state.checked = true
       return reply({ action: 'done', message: 'Checked' })
     }
     if (item) {
-      state.verified = true
       return reply({ action: 'done', message: 'Added Buy tea' })
     }
     const field = shot.elements.find((el) => el.kind === 'text')

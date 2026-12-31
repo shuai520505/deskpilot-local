@@ -206,6 +206,43 @@
               <button type="button" id="example" class="quiet" data-i="example"></button>
             </div>
             <textarea id="task" maxlength="2000" rows="3" required></textarea>
+            <fieldset id="goal-settings" disabled>
+              <div class="goal-row">
+                <label for="goal-kind" data-i="finishWhen"></label>
+                <select id="goal-kind" aria-describedby="goal-note">
+                  <option value="auto" data-i="goalAuto"></option>
+                  <option value="text" data-i="goalText"></option>
+                  <option value="item" data-i="goalItem"></option>
+                  <option value="field" data-i="goalField"></option>
+                  <option value="checked" data-i="goalChecked"></option>
+                  <option value="unchecked" data-i="goalUnchecked"></option>
+                  <option value="read" data-i="goalRead"></option>
+                </select>
+                <p class="tip" id="goal-note"></p>
+              </div>
+              <div id="goal-fields" hidden>
+                <label id="name-wrap" hidden>
+                  <span data-i="fieldName"></span>
+                  <input
+                    type="text"
+                    id="goal-name"
+                    maxlength="100"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </label>
+                <label>
+                  <span id="value-label"></span>
+                  <input
+                    type="text"
+                    id="goal-value"
+                    maxlength="240"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </label>
+              </div>
+            </fieldset>
             <div class="row run-row">
               <button id="dictate" type="button" class="quiet" aria-pressed="false">
                 <svg><use href="#mic" /></svg><span data-i="voice"></span>

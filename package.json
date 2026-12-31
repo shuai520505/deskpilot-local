@@ -1,6 +1,6 @@
 {
   "name": "deskpilot-local",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "exports": "./src/api.js",
   "files": [
@@ -27,6 +27,7 @@
   "scripts": {
     "test:package": "node tools/package-smoke.js",
     "test:agent": "node tools/agent-smoke.js",
+    "test:engine": "node tools/engine-smoke.js",
     "example:mcp": "node examples/mcp.js",
     "example:stream": "node examples/stream.js",
     "start": "node index.js ui",

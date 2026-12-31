@@ -72,13 +72,17 @@ try {
     'try {',
     "for(const path of ['/','/workbench.css','/workbench.js']) {",
     'const resp=await fetch(agent.origin+path)',
-    'if(!resp.ok || !(await resp.text()).length)throw Error("Missing "+path)',
+    'const contents=await resp.text()',
+    'if(!resp.ok || !contents.length)throw Error("Missing "+path)',
+    'if(path==="/" && !contents.includes(\'id="goal-kind"\'))throw Error("Missing finish conditions")',
     '}',
     '} finally {agent.close()}',
   ].join('\n')
   node(['--input-type=module', '-e', code])
   await access(join(root, 'native', 'WindowTarget.cs'))
   await access(join(root, 'web', 'practice.html'))
+  for (const file of ['browser-process.js', 'outcome.js', 'recovery.js'])
+    await access(join(root, 'src', file))
   console.log(
     'Clean installation passed:',
     packed.filename,

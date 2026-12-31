@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ModelBusyError } from './recovery.js'
 
 const instructions = [
   'You are a supervised desktop assistant. Respond with exactly one JSON object, without markdown or commentary.',
@@ -21,6 +22,10 @@ const instructions = [
   '{"action":"ask","message":"Short request for human help"}',
 ].join('\n')
 
+export function isLoopback(url) {
+  return ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
+}
+
 export function endpointURL(input) {
   let url
   try {
@@ -28,8 +33,7 @@ export function endpointURL(input) {
   } catch {
     throw Error('Invalid DESKPILOT_ENDPOINT')
   }
-  const local = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
-  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+  if (url.protocol !== 'https:' && !(isLoopback(url) && url.protocol === 'http:'))
     throw Error('Use HTTPS or a loopback HTTP endpoint')
   if (
     url.username ||
@@ -132,6 +136,19 @@ function modelText(format, result) {
 async function responseJSON(response) {
   if (!response.ok) {
     await response.body?.cancel()
+    if ([429, 502, 503, 504].includes(response.status)) {
+      const retry = response.headers?.get?.('retry-after')
+      const wait =
+        retry == null
+          ? 750
+          : /^\d+$/.test(retry)
+            ? Number(retry) * 1000
+            : /^[a-z]{3}, \d{2} [a-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/i.test(retry)
+              ? Date.parse(retry) - Date.now()
+              : NaN
+      if (Number.isFinite(wait) && wait <= 2000)
+        throw new ModelBusyError(response.status, Math.max(250, wait))
+    }
     throw Error('Model endpoint returned HTTP ' + response.status)
   }
   const chunks = []
@@ -182,7 +199,11 @@ export function providerFromEnv(env = process.env, send = fetch) {
     origin: url.origin,
     format,
     async plan(context, signal) {
-      const timeout = AbortSignal.timeout(45000)
+      // A local CPU may need extra time to evaluate the first full screen.
+      // Keep connection probes and the supervised CLI on their original limit.
+      const localAgent =
+        isLoopback(url) && context.instructions && Array.isArray(context.shot?.elements)
+      const timeout = AbortSignal.timeout(localAgent ? 120000 : 45000)
       const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
       combined.throwIfAborted()
       let result
@@ -198,6 +219,7 @@ export function providerFromEnv(env = process.env, send = fetch) {
       } catch (e) {
         signal?.throwIfAborted()
         if (timeout.aborted) throw Error('Model request timed out')
+        if (e instanceof ModelBusyError) throw e
         if (
           /^Model (response exceeded 1 MiB|endpoint returned HTTP \d{3}|endpoint did not return JSON)$/.test(
             e.message,

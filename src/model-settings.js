@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { endpointURL, providerFromEnv } from './provider.js'
+import { endpointURL, isLoopback, providerFromEnv } from './provider.js'
 import { desktop } from '../desktop.js'
 
 export const modelSettings = z.strictObject({
@@ -38,8 +38,7 @@ export function resolveEndpoint(input, format) {
 export async function connectModel(input, signal, send) {
   const { endpoint, format, model, key, vision } = modelSettings.parse(input)
   const url = resolveEndpoint(endpoint, format)
-  if (!key && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    throw Error('An API key is required for a remote service')
+  if (!key && !isLoopback(url)) throw Error('An API key is required for a remote service')
   const provider = providerFromEnv(
     {
       DESKPILOT_ENDPOINT: url.href,

@@ -203,9 +203,9 @@ public sealed class WindowTarget : IDisposable {
     static string EditorValue(AutomationElement el) {
         object pattern;
         if(el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern))
-            return Short(((ValuePattern)pattern).Current.Value,240);
+            return Short(((ValuePattern)pattern).Current.Value,241);
         if(el.TryGetCurrentPattern(TextPattern.Pattern,out pattern))
-            return Short(((TextPattern)pattern).DocumentRange.GetText(240),240);
+            return Short(((TextPattern)pattern).DocumentRange.GetText(241),241);
         return "";
     }
     void AddMissingEditors(List<object> result,HashSet<IntPtr> found) {
@@ -267,7 +267,14 @@ public sealed class WindowTarget : IDisposable {
                         if(kind=="Edit")editors.Add(handle);
                         points.Add(center);
                         kinds.Add(kind);
-                        result.Add(new {id=points.Count,kind=kind,name=name,value=value,focused=el.Current.HasKeyboardFocus});
+                        object toggle;
+                        if(kind=="CheckBox" && el.TryGetCurrentPattern(TogglePattern.Pattern,out toggle)){
+                            var state=((TogglePattern)toggle).Current.ToggleState;
+                            bool? selected=state==ToggleState.Indeterminate?(bool?)null:state==ToggleState.On;
+                            result.Add(new {id=points.Count,kind=kind,name=name,focused=el.Current.HasKeyboardFocus,@checked=selected});
+                        }else {
+                            result.Add(new {id=points.Count,kind=kind,name=name,value=value,focused=el.Current.HasKeyboardFocus});
+                        }
                     }
                 }
                 if(budget>0 && kind!="Edit"){

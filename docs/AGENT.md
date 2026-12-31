@@ -17,7 +17,7 @@ Run `npm start` from a checkout with `npm ci` installed, or `deskpilot ui` after
 
 | Target  | What the model receives                                                                                  | How it acts                                                                                                                                                |
 | ------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser | Goal, history, visible page text, URL without query or fragment, numbered controls, and optionally a PNG | Dedicated Chrome, Chromium or Edge session using Playwright. Fill, click, select, press, scroll and go back. Optional pixel click with vision              |
+| Browser | Task, history, visible page text, URL without query or fragment, numbered controls, and optionally a PNG | Dedicated Chrome, Chromium or Edge session using Playwright. Fill, click, select, check, press, scroll and go back. Optional pixel click with vision       |
 | Window  | Goal, history, text and accessible controls from one Windows app and optionally its client image         | A single native grant binds the app window and process to this task. Changing foreground windows ends control. An image is also captured for local preview |
 | Desktop | Goal, history and images of the entire Windows primary display                                           | A separate native grant allows mouse and keyboard input across apps. Requires vision. Switch to a non-sensitive target after approval. Press F8 to stop    |
 
@@ -39,13 +39,32 @@ Desktop mode can see other apps and notifications. Enable screenshots and use it
 
 Try a blank scratch document first. Ask the model to enter a short word and verify it. Do not grant control over documents containing secrets. Accelerated, elevated and protected windows can produce incomplete captures. The agent does not request elevation.
 
+## Decide when to stop
+
+Write the full instruction in the task. **Finish when** is an optional test run locally against the current observation. The condition is never appended to the model prompt. The same text can still reach the model through your task or the visible contents. Pick a result that uniquely describes the end of the task.
+
+| Condition            | What DeskPilot checks                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Automatic            | A simple edit has visible evidence, such as a newly listed item, an exact change in one editor or a checkbox transition. Quote the complete value in the task. Complex requests may need review. |
+| Visible text         | The supplied phrase occurs in the observed text. Use a distinctive confirmation message. A heading or instruction alone can match.                                                               |
+| List item            | Exactly one observed browser list or table row has the requested text, with whitespace normalized.                                                                                               |
+| Field value          | An editable field has exactly the supplied value. Give its label if several fields are visible. Ambiguous fields do not match.                                                                   |
+| Checked or unchecked | One observed checkbox with the supplied label has the requested state.                                                                                                                           |
+| Read only            | The model can answer or ask for help. No model input is applied. The chosen browser page still opens and may run scripts.                                                                        |
+
+For example, start with a blank browser address, ask the agent to add “Buy tea” to the practice list and set the list item condition to `Buy tea`. DeskPilot stops as soon as the row appears. Continue in the same window with that condition and DeskPilot can finish with **zero** new model calls. Use a different condition if you want a further action on the item.
+
+A matching condition verifies an observation only. It cannot prove a server saved anything. Hidden, offscreen, cropped or inaccessible content may be absent. A **Needs review** result means DeskPilot could not confirm the change. Inspect the application before running the task again. On the Windows primary display only automatic and read-only modes are available. Screen pixels alone cannot confirm an edit.
+
 ## How a task runs
 
-The local preview shows the latest observation. With images disabled only the task, history and text representation of the target go to the model. UI content can include personal information even in text mode. Each model turn can propose a single action, a bounded batch on an observed form, a wait, a request for help or completion. Every proposed action is schema checked. A browser batch can contain up to three fills and a final fill, click or keypress. A Windows batch may click an identified edit control and type into it.
+The local preview shows the latest observation. With images disabled only the task, history and text representation of the target go to the model. UI content can include personal information even in text mode. Each model turn can propose a single action, a bounded batch, a wait, a request for help or completion. Every proposed action is schema checked. A browser batch can contain up to six actions on the same form. It can fill distinct fields, select options and set native checkboxes, with one optional click or keypress at the end. Windows can click an identified edit control and type into it in one turn.
 
-The default budget is 12 calls, configurable from 2 to 40. A final turn is reserved for verification. A malformed decision can consume one extra correction turn within the budget. A repeated entry or short action cycle can trigger a read-only verification call. These checks do not establish that the task was completed. Inspect the application itself. The console shows model latency separately from the overall elapsed time. Fast control benefits from short prompts, local text extraction and reusing the browser.
+The default budget is 12 turns, configurable from 2 to 40. The last turn cannot send input. The console counts actual model calls, applied actions, recoveries and model time. An unchanged preview can reuse the previous image locally. Vision requests still include a complete frame.
 
-**Stop**, Esc in the console, losing the request connection or the five-minute task limit cancels pending work. Previously applied input and data already shared cannot be recalled. Ctrl+C stops the local server.
+At most two nonconsecutive corrections fit inside the same budget. A malformed reply, an early claim with no input, an incomplete form or a target change detected before dispatch can prompt a new observation. If a batch stops, its successful prefix stays in the history and the remaining actions are discarded. A temporary HTTP 429, 502, 503 or 504 may be retried once with a short delay of at most two seconds. A repeated action can trigger local verification. Unknown input outcomes, loss of focus, permission failures and cancellation stop execution. Check the target before restarting.
+
+An agent request to a loopback model can take up to 120 seconds to allow for CPU inference. A connection probe or remote request has a 45-second timeout. **Stop**, Esc in the console, losing the request connection or the five-minute task limit cancels pending work. Previously applied input and data already shared cannot be recalled. Ctrl+C stops the local server.
 
 ## 中文说明
 
@@ -55,4 +74,7 @@ The default budget is 12 calls, configurable from 2 to 40. A final turn is reser
 4. **浏览器**使用独立浏览器配置。可直接写“打开 https://example.org ，读取页面标题并告诉我”。起始网址优先，其次采用任务中的第一个完整网址。都没填时会打开本地练习页。点击“填入示例”，再点“开始执行”。需要继续时勾选“继续上次的浏览器窗口”。
 5. **单窗口**适合已有应用。打开空白记事本，选择窗口，要求模型输入一句话再核对。确认系统提示后保持窗口在前台。文字模式依赖应用提供的可访问控件。无法识别时可选择支持图片的模型，再勾选截图。
 6. **主屏**适合 Windows 跨窗口操作。确认后模型能看到整张主屏并跨应用点击。请先关闭敏感内容，允许后及时切到目标应用。不要授权涉及密码、转账、删除、发送或发布的任务。网页和文档可能诱导模型执行错误动作。
-7. 控制台可按 Esc 或点击停止，Windows 窗口及主屏任务还可按 F8。任务最长 5 分钟，默认 12 次模型调用。停止不会撤销已执行的动作。完成后请核对应用里的实际结果。
+7. 在任务中写清完整要求。“完成条件”由本机核对，不会另行附加到模型请求。任务文字或画面里的相同内容仍可能发给模型。可选可见文字、输入框精确值、复选框状态，浏览器还支持匹配唯一列表项。只读模式允许模型回答，禁止它发送操作，打开网页时页面本身仍会运行。
+8. 试试在练习页添加“买茶”，把完成条件选为列表项，填入“买茶”。出现一条匹配记录就会停止。继续同一个窗口，条件已经满足时无需调用模型。自动模式只核实简单的可见变化。主屏只有截图，执行后的结果需要人工核实。看到“待核实”时先检查实际结果，避免重复操作。
+9. 同一网页表单一次可规划最多 6 个动作。控件在操作前被替换时，会保留已执行的部分，丢弃剩余动作，重新观察页面。每个任务最多恢复两次，不会连续重试。焦点丢失、用户停止或无法确认输入是否已发送时会停止。
+10. 控制台可按 Esc 或点击停止，Windows 窗口及主屏任务还可按 F8。任务最长 5 分钟，默认 12 轮，最后一轮不能输入。本机回环模型执行任务时单次推理最多等待 120 秒，远端请求和连接测试最多等待 45 秒。停止不会撤销已执行的动作。本机只能核对观察到的界面，远端是否保存成功仍需自行确认。

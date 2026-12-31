@@ -21,6 +21,7 @@ DeskPilot runs locally with the access of the account that launched it. The oper
 - In observe and control modes, a live capture needs local confirmation. A stream has a fixed duration and frame cap. Each control input needs a separate approval. Closing the share indicator or using Stop interrupts pending work. Completed actions are not undone.
 - The helper receives its request through stdin. CLI arguments, command history, host logs, browser speech services and model responses can still contain sensitive text. The console keeps session state in memory. A CLI screenshot writes a new file only when explicitly requested.
 - Focus and visual checks reduce mistakes. They cannot prevent all races, screen changes, pointer interception or unwanted actions. A successful send is not evidence of application success.
+- A browser plan can dispatch up to six actions before the next observation. A local finish condition can stop a run immediately, including when the condition already holds. Page content can misrepresent the outcome. Verify important results independently before repeating an action. Read-only mode blocks model input but still loads the requested page and shares the observation with the selected provider.
 - Native helpers are built from local sources on Windows and macOS. Audit the checkout before running it. Use the lockfile when installing from source.
 
 ## Reporting

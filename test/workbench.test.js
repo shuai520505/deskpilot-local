@@ -100,7 +100,7 @@ test('connect makes a harmless test call, and text-only planning contains no scr
     assert.equal(req.redirect, 'error')
     return json(done)
   })
-  await run([], { provider })
+  await run([], { provider, options: { ...options, goal: { kind: 'read' } } })
   assert.equal(posts.length, 2)
   for (const post of posts) assert.doesNotMatch(post.body, /test-image|fixture-only|image_url/)
   assert.match(posts[1].body, /Add tea/)
@@ -191,7 +191,9 @@ test('batches are prevalidated, click only uses current IDs, and raw pixel actio
   assert.throws(() => planActions({ action: 'click', id: 2 }, window, false))
 })
 test('two browser actions take one inference plus final verification, logs omit typed text', async () => {
-  const { target, events, calls, result } = await run([batch, done])
+  const target = driver()
+  target.read = async () => ({ ...shot, items: target.sent.length === 2 ? ['tea'] : [] })
+  const { events, calls, result } = await run([batch, done], { driver: target })
   assert.equal(result, 'done')
   assert.deepEqual(target.sent, batch.actions)
   assert.equal(calls.length, 2)
@@ -236,48 +238,47 @@ test('the model cannot click the same populated Windows field again after typing
       ],
     })
     const after = { action: 'click', id: next }
-    const { calls, events } = await run([click, entry, after, done], {
+    const { calls, events, result } = await run([click, entry, after, done], {
       driver: d,
-      options: { ...options, target: 'window' },
+      options: { ...options, task: 'Type Tea', target: 'window' },
     })
     assert.deepEqual(d.sent, next === 1 ? [click, entry] : [click, entry, after])
     assert.equal(
       events.some((e) => e.type === 'verifying'),
       next === 1,
     )
-    assert.equal(Boolean(calls.at(-1).verification), next === 1)
+    assert.equal(calls.length, next === 1 ? 3 : 4)
+    if (next === 1) assert.equal(result, 'done')
   }
 })
-test('a blank submit is corrected before input, then a second submit only triggers verification', async () => {
+test('a blank submit is corrected before input, then a second submit only triggers local verification', async () => {
   const submit = { action: 'click', id: 2 }
   const d = driver()
   d.read = async () => ({
     ...shot,
     text: d.sent.length ? 'Added tea' : 'Enter a task',
+    items: d.sent.length ? ['tea'] : [],
     elements: [shot.elements[0], { ...shot.elements[1], submit: true, formInvalid: true }],
   })
   const { calls, events } = await run([submit, batch, submit, done], { driver: d })
   assert.deepEqual(d.sent, batch.actions)
-  assert.equal(events.filter((e) => e.type === 'incomplete').length, 1)
+  assert.equal(events.filter((e) => e.type === 'recovery' && e.reason === 'incomplete').length, 1)
   assert.match(calls[1].instructions, /form is incomplete/)
-  assert.equal(calls[3].verification, true)
+  assert.equal(calls.length, 3)
+  assert.equal(events.at(-1).proof, 'item')
   assert.equal(events.filter((e) => e.type === 'applied').length, 2)
   const empty = driver(await d.read())
   await assert.rejects(run([submit, submit], { driver: empty }), /required fields/)
   assert.deepEqual(empty.sent, [])
 })
-test('repeated form submission is blocked and the final verifier cannot act', async () => {
+test('repeated form submission is blocked without asking the same model to verify itself', async () => {
   const d = driver({ ...shot, text: 'tea' })
-  const { calls, events } = await run([batch, batch, done], { driver: d })
-  assert.equal(calls.at(-1).verification, true)
+  const { calls, events, result } = await run([batch, batch, done], { driver: d })
+  assert.equal(calls.length, 2)
+  assert.equal(result, 'unverified')
   assert.equal(d.sent.length, 2)
   assert.ok(events.some((e) => e.type === 'verifying'))
-  await assert.rejects(
-    run([batch, batch, { action: 'press', key: 'Enter' }], {
-      driver: driver({ ...shot, text: 'tea' }),
-    }),
-    /Read only/,
-  )
+  assert.equal(events.at(-1).reason, 'no-proof')
 })
 test('stop after a proposal cancels a batch before any input', async () => {
   const stop = new AbortController()
@@ -294,11 +295,13 @@ test('stop after a proposal cancels a batch before any input', async () => {
   assert.deepEqual(d.sent, [])
 })
 test('bad decisions only get one correction and count towards the budget', async () => {
-  const { target, result } = await run([{ bogus: true }, batch], {
-    options: { ...options, limit: 2 },
+  const { target, calls, result } = await run([{ bogus: true }, batch, batch], {
+    options: { ...options, limit: 3 },
   })
   assert.equal(result, 'limit')
-  assert.equal(target.sent.length, 0)
+  assert.equal(target.sent.length, 2)
+  assert.equal(calls.length, 3)
+  await assert.rejects(run([{ bogus: true }, batch], { options: { ...options, limit: 2 } }))
   await assert.rejects(run([{}, {}]))
 })
 test('an opaque choice binds a task to the exact selected window only', async () => {

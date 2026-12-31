@@ -21,11 +21,12 @@ On Windows you can also double-click **Start-DeskPilot.cmd** in a source checkou
 
 1. **Connect a model.** Pick a provider or an OpenAI-compatible API. Check the base URL and model ID, enter your API key, then choose **Test & connect**. The probe makes one potentially billable call. For a local model, supply its loopback endpoint and model ID. A key is optional on loopback.
 2. **Choose a target.** Browser opens a separate Chrome, Edge or Chromium session. Set a public URL, put an explicit URL in the task, or leave both blank to open the local practice page. Windows users can select one open app or choose Desktop for cross-window tasks. Desktop sends the entire primary display to a vision model. Review the native prompt once for that task.
-3. **Run a task.** Choose **Use example** to add an item to a real browser page, then **Run task**. Check the actual list. To keep working on the same page, select **Continue in the previous browser window**. Otherwise the next browser task opens a fresh profile.
+3. **Pick a finish condition.** Choose **Use example** to fill in the browser task and its matching list item, `Buy tea`. Click **Run task**. The local checker stops when it sees the item. Editing the sample task clears its preset check. Choose **Read only** to block model input while asking a question.
+4. **Check the result.** Automatic checks cover simple text entry, adding a list item and checkbox changes. **Needs review** means the available evidence was insufficient. Desktop images need manual review. Select **Continue in the previous browser window** to work in the same session.
 
 Actions can have immediate effects. Use a non-sensitive test target first. **Stop** or **Esc** in the console interrupts a task. **F8** also stops the Windows window session. Ctrl+C in the terminal shuts down the server. Read [setup and boundaries](docs/AGENT.md) before sharing app data with a model.
 
-For a packaged install download `deskpilot-local-1.1.0.tgz` from [GitHub Releases](https://github.com/shuai520505/deskpilot-local/releases/tag/v1.1.0). From the download directory run `npm install --global ./deskpilot-local-1.1.0.tgz`, then `deskpilot ui`.
+For a packaged install download `deskpilot-local-1.2.0.tgz` from [GitHub Releases](https://github.com/shuai520505/deskpilot-local/releases/tag/v1.2.0). From the download directory run `npm install --global ./deskpilot-local-1.2.0.tgz`, then `deskpilot ui`.
 
 ## Other modes
 
